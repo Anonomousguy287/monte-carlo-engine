@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+.ipynb_checkpoints/
+
+# Environments and secrets
+.venv/
+venv/
+.env
+
+# Build artefacts
+build/
+dist/
+*.so
+*.pyd
+*.dll
+*.dylib
+*.o
+*.a
+cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log
