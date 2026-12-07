@@ -1,10 +1,19 @@
-"""Basic Monte Carlo estimators."""
+"""Basic Monte Carlo estimators.
+
+The module provides IID Monte Carlo estimators for means, variances,
+probabilities and integrals, plus a batch-updatable mean accumulator.
+
+Confidence intervals for means and integrals use a normal approximation.
+The variance interval uses a plug-in asymptotic standard error and is also
+an approximation. Probability estimates use the Wilson score interval.
+"""
 
 from dataclasses import dataclass
 from statistics import NormalDist
 from typing import Callable
 
 import numpy as np
+
 
 Sampler = Callable[[int, np.random.Generator], np.ndarray]
 
@@ -19,38 +28,104 @@ class Estimate:
     samples: int
 
 
+def _validate_samples(samples: int, *, minimum: int = 2) -> int:
+    """Validate and return an integer sample count."""
+    if isinstance(samples, (bool, np.bool_)) or not isinstance(
+        samples, (int, np.integer)
+    ):
+        raise ValueError("samples must be an integer")
+    samples = int(samples)
+    if samples < minimum:
+        raise ValueError(f"samples must be at least {minimum}")
+    return samples
+
+
+def _validate_confidence(confidence: float) -> float:
+    """Validate and return a confidence level."""
+    try:
+        confidence = float(confidence)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("confidence must be between 0 and 1") from exc
+    if not np.isfinite(confidence) or not 0.0 < confidence < 1.0:
+        raise ValueError("confidence must be between 0 and 1")
+    return confidence
+
+
+def _as_real_array(values: np.ndarray, name: str) -> np.ndarray:
+    """Convert numeric observations to float without discarding complex parts."""
+    array = np.asarray(values)
+    if np.iscomplexobj(array):
+        raise ValueError(f"{name} must contain real-valued observations")
+    if not (
+        np.issubdtype(array.dtype, np.number)
+        or np.issubdtype(array.dtype, np.bool_)
+    ):
+        raise ValueError(f"{name} must contain numeric observations")
+    try:
+        result = np.asarray(array, dtype=float)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError(f"{name} must contain numeric observations") from exc
+    return result
+
+
 def _interval(
     value: float, standard_error: float, confidence: float
 ) -> tuple[float, float]:
-    
-    if not 0 < confidence < 1:
-        raise ValueError("confidence must be between 0 and 1")
-    z = NormalDist().inv_cdf(0.5 + confidence / 2)  # 1.96 for 95%
-    return (value - z * standard_error, value + z * standard_error)
+    """Return a two-sided normal-approximation confidence interval."""
+    confidence = _validate_confidence(confidence)
+    if not np.isfinite(value):
+        raise ValueError("value must be finite")
+    if not np.isfinite(standard_error) or standard_error < 0:
+        raise ValueError("standard_error must be finite and non-negative")
+
+    z = NormalDist().inv_cdf(0.5 + confidence / 2.0)
+    margin = z * standard_error
+    return (float(value - margin), float(value + margin))
 
 
 def _wilson_interval(
     successes: float, samples: int, confidence: float
 ) -> tuple[float, float]:
-    
-    """Wilson score interval for a binomial proportion (better for p near 0 or 1)."""
-    if not 0 < confidence < 1:
-        raise ValueError("confidence must be between 0 and 1")
+    """Return the Wilson score interval for a binomial proportion."""
+    confidence = _validate_confidence(confidence)
+    if isinstance(samples, (bool, np.bool_)) or not isinstance(
+        samples, (int, np.integer)
+    ):
+        raise ValueError("samples must be a non-negative integer")
+    samples = int(samples)
+    if samples < 0:
+        raise ValueError("samples must be a non-negative integer")
+
+    if not np.isfinite(successes) or successes < 0 or successes > samples:
+        raise ValueError("successes must be between 0 and samples")
     if samples == 0:
+        if successes != 0:
+            raise ValueError("successes must be zero when samples is zero")
         return (0.0, 1.0)
-    
+
     p = successes / samples
-    z = NormalDist().inv_cdf(0.5 + confidence / 2)
-    denominator = 1 + z**2 / samples
-    centre = (p + z**2 / (2 * samples)) / denominator
-    margin = (z / denominator) * np.sqrt(p * (1 - p) / samples + z**2 / (4 * samples**2))
-    
-    return (max(0.0, centre - margin), min(1.0, centre + margin))
+    z = NormalDist().inv_cdf(0.5 + confidence / 2.0)
+    z2 = z * z
+    denominator = 1.0 + z2 / samples
+    centre = (p + z2 / (2.0 * samples)) / denominator
+    margin = (
+        z
+        / denominator
+        * np.sqrt(p * (1.0 - p) / samples + z2 / (4.0 * samples**2))
+    )
+
+    # Preserve exact probability boundaries; floating-point subtraction can
+    # otherwise produce a tiny positive lower bound when successes == 0.
+    lower = 0.0 if successes == 0 else max(0.0, centre - margin)
+    upper = 1.0 if successes == samples else min(1.0, centre + margin)
+    return (float(lower), float(upper))
 
 
-def _check_observations(values: np.ndarray, samples: int, name: str) -> np.ndarray:
-
-    values = np.asarray(values, dtype=float)
+def _check_observations(
+    values: np.ndarray, samples: int, name: str
+) -> np.ndarray:
+    """Require exactly one finite, real numeric observation per sample."""
+    values = _as_real_array(values, name)
     if values.shape != (samples,):
         raise ValueError(f"{name} must return one value per sample")
     if not np.all(np.isfinite(values)):
@@ -59,20 +134,23 @@ def _check_observations(values: np.ndarray, samples: int, name: str) -> np.ndarr
 
 
 def _summarise(values: np.ndarray, confidence: float = 0.95) -> Estimate:
+    """Summarise IID observations using s / sqrt(N) as standard error."""
+    values = _as_real_array(values, "Observations")
+    confidence = _validate_confidence(confidence)
 
-    """Mean of i.i.d. observations, with standard error s / sqrt(N)."""
-    values = np.asarray(values, dtype=float)
-    
     if values.ndim != 1 or values.size < 2:
         raise ValueError("At least two one-dimensional observations are required.")
     if not np.all(np.isfinite(values)):
         raise ValueError("Observations must be finite.")
-    if not 0 < confidence < 1:
-        raise ValueError("confidence must be between 0 and 1")
-        
-    value = float(values.mean())
-    se = float(values.std(ddof=1) / np.sqrt(values.size))
-    return Estimate(value, se, _interval(value, se, confidence), int(values.size))
+
+    value = float(np.mean(values))
+    standard_error = float(np.std(values, ddof=1) / np.sqrt(values.size))
+    return Estimate(
+        value=value,
+        standard_error=standard_error,
+        confidence_interval=_interval(value, standard_error, confidence),
+        samples=int(values.size),
+    )
 
 
 def estimate_mean(
@@ -82,10 +160,9 @@ def estimate_mean(
     seed: int | None = None,
     confidence: float = 0.95,
 ) -> Estimate:
-    
-    """Estimate E[function(X)] where X is drawn by `sampler`."""
-    if samples < 2:
-        raise ValueError("samples must be at least 2")
+    """Estimate E[function(X)] for samples drawn by ``sampler``."""
+    samples = _validate_samples(samples)
+    confidence = _validate_confidence(confidence)
     rng = np.random.default_rng(seed)
     observations = _check_observations(
         function(sampler(samples, rng)), samples, "function"
@@ -100,22 +177,31 @@ def estimate_variance(
     seed: int | None = None,
     confidence: float = 0.95,
 ) -> Estimate:
-    
-    """Estimate Var(function(X)); standard error sqrt((m4 - s^4) / N).
-    
-    Note: This asymptotic standard error assumes that the fourth central 
-    moment (m4) of the underlying distribution is finite.
+    """Estimate Var(function(X)) with a plug-in asymptotic standard error.
+
+    The standard error is estimated as sqrt((m4 - s^4) / N), where m4 is
+    the empirical fourth central moment and s^2 is the sample variance.
+    This approximation assumes a finite fourth central moment and is not
+    an exact small-sample confidence interval.
     """
-    if samples < 2:
-        raise ValueError("samples must be at least 2")
+    samples = _validate_samples(samples)
+    confidence = _validate_confidence(confidence)
     rng = np.random.default_rng(seed)
-    x = _check_observations(function(sampler(samples, rng)), samples, "function")
-    var = float(x.var(ddof=1))
-    
-    # m4 is the 4th central moment. 
-    m4 = float(np.mean((x - x.mean()) ** 4))
-    se = float(np.sqrt(max(m4 - var**2, 0.0) / samples))
-    return Estimate(var, se, _interval(var, se, confidence), samples)
+    observations = _check_observations(
+        function(sampler(samples, rng)), samples, "function"
+    )
+
+    variance = float(np.var(observations, ddof=1))
+    fourth_moment = float(np.mean((observations - observations.mean()) ** 4))
+    variance_of_variance = max(fourth_moment - variance**2, 0.0)
+    standard_error = float(np.sqrt(variance_of_variance / samples))
+
+    return Estimate(
+        value=variance,
+        standard_error=standard_error,
+        confidence_interval=_interval(variance, standard_error, confidence),
+        samples=samples,
+    )
 
 
 def estimate_probability(
@@ -125,28 +211,32 @@ def estimate_probability(
     seed: int | None = None,
     confidence: float = 0.95,
 ) -> Estimate:
-    
-    """P(event(X)) = E[indicator of the event]."""
-    if samples < 2:
-        raise ValueError("samples must be at least 2")
+    """Estimate P(event(X)) using an indicator and a Wilson interval."""
+    samples = _validate_samples(samples)
+    confidence = _validate_confidence(confidence)
     rng = np.random.default_rng(seed)
-    
+
     raw_event = event(sampler(samples, rng))
-    
-    # Validate that the event returns strictly boolean-like values
     event_values = np.asarray(raw_event)
-    if not np.all(np.isin(event_values, [0, 1, True, False])):
+
+    if event_values.shape != (samples,):
+        raise ValueError("event must return one value per sample")
+    if np.iscomplexobj(event_values):
         raise ValueError("event must return boolean or 0/1 values")
-        
-    observations = _check_observations(event_values, samples, "event")
+    if not np.all(np.isin(event_values, [0, 1, False, True])):
+        raise ValueError("event must return boolean or 0/1 values")
+
+    observations = event_values.astype(float)
     value = float(observations.mean())
-    
-    # Calculate success count directly from the validated array
-    successes = float(np.sum(observations))
-    se = float(np.sqrt(value * (1 - value) / samples))
-    
-    # Use Wilson interval instead of standard normal approximation
-    return Estimate(value, se, _wilson_interval(successes, samples, confidence), samples)
+    successes = int(observations.sum())
+    standard_error = float(np.sqrt(value * (1.0 - value) / samples))
+
+    return Estimate(
+        value=value,
+        standard_error=standard_error,
+        confidence_interval=_wilson_interval(successes, samples, confidence),
+        samples=samples,
+    )
 
 
 def integrate(
@@ -157,12 +247,26 @@ def integrate(
     seed: int | None = None,
     confidence: float = 0.95,
 ) -> Estimate:
-    
-    """Integral over [lower, upper] = (upper - lower) * E[function(U)], U uniform."""
+    """Estimate the one-dimensional integral over [lower, upper]."""
+    samples = _validate_samples(samples)
+    confidence = _validate_confidence(confidence)
+
+    if np.iscomplexobj(lower) or np.iscomplexobj(upper):
+        raise ValueError("Integration bounds must be real and finite")
+    try:
+        lower = float(lower)
+        upper = float(upper)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError("Integration bounds must be real and finite") from exc
     if not np.isfinite(lower) or not np.isfinite(upper) or upper <= lower:
         raise ValueError("Require finite bounds with upper > lower")
+
+    width = upper - lower
+    if not np.isfinite(width):
+        raise ValueError("Integration interval is too large")
+
     return estimate_mean(
-        lambda x: (upper - lower) * np.asarray(function(x), dtype=float),
+        lambda x: width * np.asarray(function(x)),
         lambda n, rng: rng.uniform(lower, upper, size=n),
         samples,
         seed,
@@ -178,14 +282,16 @@ def integrate_box(
     seed: int | None = None,
     confidence: float = 0.95,
 ) -> Estimate:
-    
-    """N-dimensional integral over a box defined by `lower` and `upper` arrays."""
-    if not isinstance(samples, int) or samples < 2:
-        raise ValueError("samples must be an integer >= 2")
-        
-    lower = np.atleast_1d(np.asarray(lower, dtype=float))
-    upper = np.atleast_1d(np.asarray(upper, dtype=float))
-    
+    """Estimate an N-dimensional integral over an axis-aligned box."""
+    samples = _validate_samples(samples)
+    confidence = _validate_confidence(confidence)
+
+    lower = _as_real_array(lower, "lower bounds")
+    upper = _as_real_array(upper, "upper bounds")
+
+    lower = np.atleast_1d(lower)
+    upper = np.atleast_1d(upper)
+
     if lower.ndim != 1 or upper.ndim != 1:
         raise ValueError("lower and upper must be one-dimensional")
     if lower.size == 0:
@@ -195,18 +301,20 @@ def integrate_box(
     if not np.all(np.isfinite(lower)) or not np.all(np.isfinite(upper)):
         raise ValueError("Require finite bounds")
     if np.any(upper <= lower):
-        raise ValueError("All upper bounds must be strictly greater than lower bounds")
-        
-    volume = float(np.prod(upper - lower))
+        raise ValueError(
+            "All upper bounds must be strictly greater than lower bounds"
+        )
+
+    with np.errstate(over="ignore", invalid="ignore"):
+        volume = float(np.prod(upper - lower))
     if not np.isfinite(volume):
-        raise ValueError("Volume is too large; numerical overflow occurred in high dimensions.")
-    
+        raise ValueError("Volume is too large; numerical overflow occurred")
+
     def uniform_sampler(n: int, rng: np.random.Generator) -> np.ndarray:
-        # Generates an (n, dim) array of multidimensional uniform samples
-        return rng.uniform(lower, upper, size=(n, len(lower)))
-        
+        return rng.uniform(lower, upper, size=(n, lower.size))
+
     return estimate_mean(
-        lambda x: volume * np.asarray(function(x), dtype=float),
+        lambda x: volume * np.asarray(function(x)),
         uniform_sampler,
         samples,
         seed,
@@ -215,67 +323,81 @@ def integrate_box(
 
 
 class SequentialMean:
-    """Sequential accumulator for the mean and variance using Welford's algorithm.
-    
-    Note: This is a sequential *accumulator*, not an automatic sequential 
-    *stopping* estimator. It does not decide when enough samples have been collected; 
-    the user must check `samples` or the standard error externally.
-    
-    Note on Intervals: We use a normal approximation interval. A Student-t 
-    interval would be more accurate for small sample sizes, but implementing 
-    the inverse t-distribution without SciPy is unnecessarily complex for this module.
+    """Sequential mean/variance accumulator using Welford's algorithm.
+
+    This is an accumulator, not an automatic stopping estimator. The caller
+    decides when to stop collecting observations.
+
+    The reported interval uses a normal approximation. For small samples,
+    a Student-t interval would generally be more appropriate.
     """
-    
+
     def __init__(self, confidence: float = 0.95):
-        if not 0 < confidence < 1:
-            raise ValueError("confidence must be between 0 and 1")
-        self.confidence = confidence
+        self.confidence = _validate_confidence(confidence)
         self.n = 0
         self.mean = 0.0
-        self.M2 = 0.0  # Sum of squared differences from the mean
-        
+        self.M2 = 0.0
+
     def update(self, values: np.ndarray | float) -> None:
-        """Update the estimator with a batch of new observations."""
-        values = np.atleast_1d(values)
-        
-        if values.size == 0:
+        """Add a scalar or one-dimensional batch of observations."""
+        array = np.asarray(values)
+
+        if np.iscomplexobj(array):
+            raise ValueError("Observations must be real-valued")
+        if array.size == 0:
             raise ValueError("Cannot update with an empty batch.")
-        if values.ndim != 1:
+        if array.ndim > 1:
             raise ValueError("Observations must be one-dimensional.")
-        if not np.issubdtype(values.dtype, np.number):
+        if not (
+            np.issubdtype(array.dtype, np.number)
+            or np.issubdtype(array.dtype, np.bool_)
+        ):
             raise ValueError("Observations must be numeric.")
-        if not np.all(np.isfinite(values)):
+
+        try:
+            array = np.asarray(array, dtype=float).reshape(-1)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError("Observations must be numeric.") from exc
+        if not np.all(np.isfinite(array)):
             raise ValueError("Observations must be finite.")
-            
-        n_b = len(values)
-        mean_b = np.mean(values)
-        M2_b = np.sum((values - mean_b) ** 2)
-        
-        delta = mean_b - self.mean
-        total_n = self.n + n_b
-        
-        self.mean += delta * n_b / total_n
-        self.M2 += M2_b + delta**2 * self.n * n_b / total_n
+
+        batch_n = int(array.size)
+        batch_mean = float(np.mean(array))
+        batch_M2 = float(np.sum((array - batch_mean) ** 2))
+
+        delta = batch_mean - self.mean
+        total_n = self.n + batch_n
+
+        self.mean += delta * batch_n / total_n
+        self.M2 += batch_M2 + delta**2 * self.n * batch_n / total_n
         self.n = total_n
-        
+
     @property
     def variance(self) -> float:
-        """Return the current sample variance (with Bessel's correction)."""
+        """Return the sample variance (Bessel-corrected)."""
         if self.n < 2:
             raise ValueError("At least two observations are required for variance")
         return float(self.M2 / (self.n - 1))
-        
+
     @property
     def standard_error(self) -> float:
-        """Return the current standard error of the mean."""
+        """Return the estimated standard error of the accumulated mean."""
         if self.n < 2:
-            raise ValueError("At least two observations are required for standard error")
+            raise ValueError(
+                "At least two observations are required for standard error"
+            )
         return float(np.sqrt(self.variance / self.n))
-        
+
     def result(self) -> Estimate:
-        """Return the current estimate and uncertainty."""
+        """Return the current mean estimate and normal-approximation interval."""
         if self.n < 2:
             raise ValueError("At least two observations are required for an estimate")
-        value = self.mean
-        se = self.standard_error
-        return Estimate(value, se, _interval(value, se, self.confidence), self.n)
+        standard_error = self.standard_error
+        return Estimate(
+            value=float(self.mean),
+            standard_error=standard_error,
+            confidence_interval=_interval(
+                self.mean, standard_error, self.confidence
+            ),
+            samples=self.n,
+        )
