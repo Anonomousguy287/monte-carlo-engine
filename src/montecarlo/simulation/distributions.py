@@ -55,38 +55,85 @@ def _regularized_gamma_q_cf(a: float, x: float) -> float:
     return h * math.exp(-x + a * math.log(x) - math.lgamma(a))
 
 
-def _incomplete_beta(a: float, b: float, x: float) -> float:
-    """Regularized incomplete beta function I_x(a, b) via continued fraction."""
-    if x < 0 or x > 1:
-        raise ValueError("x must be in [0, 1]")
-    if x == 0 or x == 1:
-        return x
-    
-    lbeta = math.lgamma(a) + math.lgamma(b) - math.lgamma(a + b)
-    front = math.exp(math.log(x) * a + math.log(1 - x) * b - lbeta) / a
-    
-    f, c, d = 1.0, 1.0, 0.0
-    for m in range(1, 1000):
-        numerator = m * (b - m) * x / ((a + 2 * m - 1) * (a + 2 * m))
-        d = 1.0 + numerator * d
-        if abs(d) < 1e-30: d = 1e-30
+def _beta_continued_fraction(a: float, b: float, x: float) -> float:
+    """Evaluate the continued fraction used by the incomplete beta function."""
+    max_iterations = 1000
+    epsilon = 1e-12
+    fpmin = 1e-30
+
+    qab = a + b
+    qap = a + 1.0
+    qam = a - 1.0
+
+    c = 1.0
+    d = 1.0 - qab * x / qap
+
+    if abs(d) < fpmin:
+        d = fpmin
+
+    d = 1.0 / d
+    h = d
+
+    for m in range(1, max_iterations + 1):
+        m2 = 2 * m
+
+        aa = m * (b - m) * x / ((qam + m2) * (a + m2))
+        d = 1.0 + aa * d
+        if abs(d) < fpmin:
+            d = fpmin
+        c = 1.0 + aa / c
+        if abs(c) < fpmin:
+            c = fpmin
         d = 1.0 / d
-        c = 1.0 + numerator / c
-        if abs(c) < 1e-30: c = 1e-30
-        f *= c * d
-        
-        numerator = -(a + m) * (a + b + m) * x / ((a + 2 * m) * (a + 2 * m + 1))
-        d = 1.0 + numerator * d
-        if abs(d) < 1e-30: d = 1e-30
+        h *= d * c
+
+        aa = -(a + m) * (qab + m) * x / (
+            (a + m2) * (qap + m2)
+        )
+        d = 1.0 + aa * d
+        if abs(d) < fpmin:
+            d = fpmin
+        c = 1.0 + aa / c
+        if abs(c) < fpmin:
+            c = fpmin
         d = 1.0 / d
-        c = 1.0 + numerator / c
-        if abs(c) < 1e-30: c = 1e-30
-        delta = c * d
-        f *= delta
-        if abs(delta - 1.0) < 1e-12:
+
+        delta = d * c
+        h *= delta
+
+        if abs(delta - 1.0) < epsilon:
             break
-            
-    return front * f
+
+    return h
+
+
+def _incomplete_beta(a: float, b: float, x: float) -> float:
+    """Regularized incomplete beta function I_x(a, b)."""
+    if a <= 0 or b <= 0:
+        raise ValueError("a and b must be positive")
+
+    if not 0.0 <= x <= 1.0:
+        raise ValueError("x must be in [0, 1]")
+
+    if x == 0.0 or x == 1.0:
+        return x
+
+    log_front = (
+        math.lgamma(a + b)
+        - math.lgamma(a)
+        - math.lgamma(b)
+        + a * math.log(x)
+        + b * math.log1p(-x)
+    )
+
+    front = math.exp(log_front)
+
+    if x < (a + 1.0) / (a + b + 2.0):
+        return front * _beta_continued_fraction(a, b, x) / a
+
+    return 1.0 - (
+        front * _beta_continued_fraction(b, a, 1.0 - x) / b
+    )
 
 
 def _erf_vec(x: np.ndarray | float) -> np.ndarray:
@@ -509,25 +556,35 @@ class Binomial(DiscreteDistribution):
         return _get_rng(rng).binomial(self.n, self.p, size)
 
     def pmf(self, x):
-        x = np.asarray(x)
-        
-        # Handle boundary cases explicitly to avoid log(0)
-        if self.p == 0.0:
-            return np.where(x == 0, 1.0, 0.0)
-        if self.p == 1.0:
-            return np.where(x == self.n, 1.0, 0.0)
-            
-        with np.errstate(divide="ignore", invalid="ignore"):
-            log_pmf = (
-                np.vectorize(math.lgamma)(self.n + 1)
-                - np.vectorize(math.lgamma)(x + 1)
-                - np.vectorize(math.lgamma)(self.n - x + 1)
-                + x * np.log(self.p)
-                + (self.n - x) * np.log(1 - self.p)
-            )
-            
-        valid = (x >= 0) & (x <= self.n) & (x == np.floor(x))
-        return np.where(valid, np.exp(log_pmf), 0.0)
+        x = np.asarray(x, dtype=float)
+
+        valid = (
+            np.isfinite(x)
+            & (x >= 0)
+            & (x <= self.n)
+            & (x == np.floor(x))
+        )
+
+        safe_x = np.where(valid, x, 0.0)
+
+        lgamma = np.vectorize(math.lgamma, otypes=[float])
+
+        log_pmf = (
+            math.lgamma(self.n + 1)
+            - lgamma(safe_x + 1)
+            - lgamma(self.n - safe_x + 1)
+            + safe_x * np.log(self.p) if self.p > 0 else np.zeros_like(x)
+        )
+
+        if self.p == 0:
+            result = np.where(safe_x == 0, 1.0, 0.0)
+        elif self.p == 1:
+            result = np.where(safe_x == self.n, 1.0, 0.0)
+        else:
+            log_pmf += (self.n - safe_x) * np.log1p(-self.p)
+            result = np.exp(log_pmf)
+
+        return np.where(valid, result, 0.0)
 
     def cdf(self, x):
         x = np.asarray(x)
@@ -560,16 +617,24 @@ class Poisson(DiscreteDistribution):
         return _get_rng(rng).poisson(self.lam, size)
 
     def pmf(self, x):
-        x = np.asarray(x)
-        
-        with np.errstate(divide="ignore", invalid="ignore"):
-            log_pmf = (
-                x * np.log(self.lam) 
-                - self.lam 
-                - np.vectorize(math.lgamma)(x + 1)
-            )
-            
-        valid = (x >= 0) & (x == np.floor(x))
+        x = np.asarray(x, dtype=float)
+
+        valid = (
+            np.isfinite(x)
+            & (x >= 0)
+            & (x == np.floor(x))
+        )
+
+        safe_x = np.where(valid, x, 0.0)
+
+        lgamma = np.vectorize(math.lgamma, otypes=[float])
+
+        log_pmf = (
+            safe_x * math.log(self.lam)
+            - self.lam
+            - lgamma(safe_x + 1)
+        )
+
         return np.where(valid, np.exp(log_pmf), 0.0)
 
     def cdf(self, x):
@@ -631,8 +696,8 @@ class GaussianKDE(ContinuousDistribution):
             # Scott's rule for bandwidth
             self.bandwidth = 1.06 * np.std(self.data, ddof=1) * len(self.data) ** (-1 / 5)
         else:
-            if bandwidth <= 0:
-                raise ValueError("bandwidth must be > 0")
+            if not np.isfinite(bandwidth) or bandwidth <= 0:
+                raise ValueError("bandwidth must be finite and > 0")
             self.bandwidth = bandwidth
 
     def sample(self, size, rng=None):
