@@ -1,15 +1,33 @@
-"""Simulation module for Monte Carlo estimation and sampling."""
+"""Simulation module for Monte Carlo estimation, sampling, and distributions."""
 
-# Import from estimators
 from .estimators import (
     Estimate,
     estimate_mean,
     estimate_variance,
     estimate_probability,
     integrate,
+    integrate_box,
+    SequentialMean,
 )
-
-# Import from sampling
+from .distributions import (
+    Distribution,
+    ContinuousDistribution,
+    DiscreteDistribution,
+    Uniform,
+    Normal,
+    Exponential,
+    Gamma,
+    Beta,
+    Lognormal,
+    Weibull,
+    ChiSquared,
+    StudentsT,
+    MultivariateNormal,
+    Binomial,
+    Poisson,
+    Empirical,
+    GaussianKDE,
+)
 from .sampling import (
     box_muller,
     normal,
@@ -17,17 +35,47 @@ from .sampling import (
     exponential,
     inverse_transform,
 )
+from .variance_reduction import (
+    estimate_antithetic_uniform,
+    estimate_control_variates,
+    estimate_importance_sampling,
+)
+from .convergence import (
+    running_mean,
+    running_variance,
+    running_standard_error,
+    confidence_interval_evolution,
+    check_running_mean_stability,
+    gelman_rubin,
+)
+from .random_walks import (
+    time_grid,
+    discrete_random_walk,
+    brownian_motion,
+    geometric_brownian_motion,
+)
+from .parallel import (
+    parallel_estimate_mean,
+)
 
-# Explicitly define the public API of this subpackage
 __all__ = [
-    "Estimate",
-    "estimate_mean",
-    "estimate_variance",
-    "estimate_probability",
-    "integrate",
-    "box_muller",
-    "normal",
-    "uniform",
-    "exponential",
-    "inverse_transform",
+    # Estimators
+    "Estimate", "estimate_mean", "estimate_variance", "estimate_probability", 
+    "integrate", "integrate_box", "SequentialMean",
+    # Distributions
+    "Distribution", "ContinuousDistribution", "DiscreteDistribution",
+    "Uniform", "Normal", "Exponential", "Gamma", "Beta", "Lognormal", 
+    "Weibull", "ChiSquared", "StudentsT", "MultivariateNormal", 
+    "Binomial", "Poisson", "Empirical", "GaussianKDE",
+    # Sampling
+    "box_muller", "normal", "uniform", "exponential", "inverse_transform",
+    # Variance Reduction
+    "estimate_antithetic_uniform", "estimate_control_variates", "estimate_importance_sampling",
+    # Convergence
+    "running_mean", "running_variance", "running_standard_error", 
+    "confidence_interval_evolution", "check_running_mean_stability", "gelman_rubin",
+    # Random Walks
+    "time_grid", "discrete_random_walk", "brownian_motion", "geometric_brownian_motion",
+    # Parallel
+    "parallel_estimate_mean",
 ]
