@@ -2,11 +2,23 @@
 
 import os
 from concurrent.futures import ProcessPoolExecutor
+from statistics import NormalDist
 from typing import Callable
 
 import numpy as np
 
-from .estimators import Estimate, Sampler, estimate_mean, _interval
+from .estimators import Estimate, Sampler, estimate_mean
+
+
+def _calculate_interval(
+    value: float, 
+    standard_error: float, 
+    confidence: float
+) -> tuple[float, float]:
+    
+    """Internal helper to calculate the confidence interval without private imports."""
+    z = NormalDist().inv_cdf(0.5 + confidence / 2)
+    return (value - z * standard_error, value + z * standard_error)
 
 
 def _worker_estimate(
@@ -41,17 +53,40 @@ def parallel_estimate_mean(
     
     Splits the workload into chunks, runs them in parallel processes, 
     and combines the results using the Law of Total Variance.
+    
+    Important Requirements:
+    - `function` and `sampler` must be picklable. This means you cannot 
+      use lambdas or locally defined closures; they must be module-level functions.
+    - On systems using the 'spawn' start method (Windows, macOS), the entry 
+      point of your script must be guarded with `if __name__ == "__main__":`.
+      
+    Performance Note: 
+    Starting processes has overhead. Parallel execution is only faster than 
+    serial execution for computationally heavy functions or large sample sizes. 
+    
+    Reproducibility Note:
+    Changing the number of `workers` changes how the samples are partitioned 
+    and generated, so results will not be bit-for-bit identical across 
+    different worker counts, even with the same master `seed`.
     """
-    if total_samples < 2:
-        raise ValueError("total_samples must be at least 2")
+    if not isinstance(total_samples, int) or total_samples < 2:
+        raise ValueError("total_samples must be an integer >= 2")
+    if not 0 < confidence < 1:
+        raise ValueError("confidence must be strictly between 0 and 1")
+
+    # Fix: Only use os.cpu_count() if workers is None. Do not silently 
+    # swallow workers=0.
+    if workers is None:
+        workers = os.cpu_count() or 1
         
-    workers = workers or os.cpu_count() or 1
-    if workers < 1:
-        raise ValueError("workers must be at least 1")
-        
-    # If there are fewer samples than workers, reduce the workers
-    if total_samples < workers:
-        workers = total_samples
+    if not isinstance(workers, int) or workers < 1:
+        raise ValueError("workers must be a positive integer")
+
+    # Fix: Cap workers to ensure every worker gets at least 2 samples.
+    # estimate_mean requires a minimum of 2 samples to calculate variance.
+    max_safe_workers = total_samples // 2
+    if workers > max_safe_workers:
+        workers = max_safe_workers
 
     # Calculate base samples and remainder to distribute evenly
     base_samples = total_samples // workers
@@ -96,7 +131,7 @@ def parallel_estimate_mean(
     combined_se = float(np.sqrt(combined_var) / total_n)
     
     # 3. Calculate the final confidence interval
-    interval = _interval(combined_value, combined_se, confidence)
+    interval = _calculate_interval(combined_value, combined_se, confidence)
 
     return Estimate(
         value=combined_value,
