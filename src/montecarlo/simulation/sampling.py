@@ -73,8 +73,13 @@ def uniform(
 ) -> np.ndarray:
     
     """Generate uniform samples over [low, high)."""
+
+    if not np.isfinite(low) or not np.isfinite(high):
+        raise ValueError("Bounds must be finite")
+    
     if low >= high:
         raise ValueError("low must be strictly less than high")
+    
     rng = _get_rng(rng)
     return rng.uniform(low, high, size=size)
 
@@ -86,8 +91,8 @@ def exponential(
 ) -> np.ndarray:
     
     """Generate exponential samples using the Inverse Transform method."""
-    if scale <= 0:
-        raise ValueError("scale must be strictly positive")
+    if not np.isfinite(scale) or scale <= 0:
+        raise ValueError("scale must be finite strictly positive")
     
     rng = _get_rng(rng)
     # For exponential, F(x) = 1 - exp(-x/scale)
@@ -102,12 +107,13 @@ def inverse_transform(
     u: np.ndarray,
     inverse_cdf: Callable[[np.ndarray], np.ndarray],
 ) -> np.ndarray:
-    
-    """Generic inverse transform sampling.
-    
-    Given an array of uniform samples `u` and a function `inverse_cdf` 
-    (representing F^-1), returns the transformed samples.
-    """
+
+    u = np.asarray(u, dtype=float)
+
+    if not np.all(np.isfinite(u)):
+        raise ValueError("Inputs must be finite")
+
     if np.any((u < 0.0) | (u > 1.0)):
         raise ValueError("Inverse transform inputs must be in [0, 1]")
+
     return inverse_cdf(u)

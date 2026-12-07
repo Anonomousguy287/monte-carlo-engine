@@ -1,6 +1,8 @@
 """Monte Carlo simulation and optimisation package."""
 
 from .simulation import (
+    # Core
+    SimulationConfig,SimulationContext,iter_batches,
     # Estimators
     Estimate, estimate_mean, estimate_variance, estimate_probability,
     integrate, integrate_box, SequentialMean,
@@ -25,6 +27,8 @@ from .simulation import (
 __version__ = "0.1.0"
 
 __all__ = [
+    # Core
+    "SimulationConfig","SimulationContext","iter_batches",
     # Estimators
     "Estimate", "estimate_mean", "estimate_variance", "estimate_probability", 
     "integrate", "integrate_box", "SequentialMean",

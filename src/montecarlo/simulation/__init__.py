@@ -1,4 +1,9 @@
 """Simulation module for Monte Carlo estimation, sampling, and distributions."""
+from .core import (
+    SimulationConfig,
+    SimulationContext,
+    iter_batches,
+)
 
 from .estimators import (
     Estimate,
@@ -59,6 +64,10 @@ from .parallel import (
 )
 
 __all__ = [
+    # Core
+    "SimulationConfig",
+    "SimulationContext",
+    "iter_batches",
     # Estimators
     "Estimate", "estimate_mean", "estimate_variance", "estimate_probability", 
     "integrate", "integrate_box", "SequentialMean",
