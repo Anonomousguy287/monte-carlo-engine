@@ -62,8 +62,14 @@ def _summarise(values: np.ndarray, confidence: float = 0.95) -> Estimate:
 
     """Mean of i.i.d. observations, with standard error s / sqrt(N)."""
     values = np.asarray(values, dtype=float)
+    
     if values.ndim != 1 or values.size < 2:
         raise ValueError("At least two one-dimensional observations are required.")
+    if not np.all(np.isfinite(values)):
+        raise ValueError("Observations must be finite.")
+    if not 0 < confidence < 1:
+        raise ValueError("confidence must be between 0 and 1")
+        
     value = float(values.mean())
     se = float(values.std(ddof=1) / np.sqrt(values.size))
     return Estimate(value, se, _interval(value, se, confidence), int(values.size))
@@ -95,7 +101,11 @@ def estimate_variance(
     confidence: float = 0.95,
 ) -> Estimate:
     
-    """Estimate Var(function(X)); standard error sqrt((m4 - s^4) / N)."""
+    """Estimate Var(function(X)); standard error sqrt((m4 - s^4) / N).
+    
+    Note: This asymptotic standard error assumes that the fourth central 
+    moment (m4) of the underlying distribution is finite.
+    """
     if samples < 2:
         raise ValueError("samples must be at least 2")
     rng = np.random.default_rng(seed)
@@ -103,7 +113,6 @@ def estimate_variance(
     var = float(x.var(ddof=1))
     
     # m4 is the 4th central moment. 
-    # Note: The standard error of the sample variance assumes the 4th moment is finite.
     m4 = float(np.mean((x - x.mean()) ** 4))
     se = float(np.sqrt(max(m4 - var**2, 0.0) / samples))
     return Estimate(var, se, _interval(var, se, confidence), samples)
@@ -131,7 +140,9 @@ def estimate_probability(
         
     observations = _check_observations(event_values, samples, "event")
     value = float(observations.mean())
-    successes = value * samples
+    
+    # Calculate success count directly from the validated array
+    successes = float(np.sum(observations))
     se = float(np.sqrt(value * (1 - value) / samples))
     
     # Use Wilson interval instead of standard normal approximation
@@ -167,10 +178,18 @@ def integrate_box(
     seed: int | None = None,
     confidence: float = 0.95,
 ) -> Estimate:
-    """N-dimensional integral over a box defined by `lower` and `upper` arrays."""
-    lower = np.asarray(lower, dtype=float)
-    upper = np.asarray(upper, dtype=float)
     
+    """N-dimensional integral over a box defined by `lower` and `upper` arrays."""
+    if not isinstance(samples, int) or samples < 2:
+        raise ValueError("samples must be an integer >= 2")
+        
+    lower = np.atleast_1d(np.asarray(lower, dtype=float))
+    upper = np.atleast_1d(np.asarray(upper, dtype=float))
+    
+    if lower.ndim != 1 or upper.ndim != 1:
+        raise ValueError("lower and upper must be one-dimensional")
+    if lower.size == 0:
+        raise ValueError("bounds cannot be empty")
     if lower.shape != upper.shape:
         raise ValueError("lower and upper must have the same shape")
     if not np.all(np.isfinite(lower)) or not np.all(np.isfinite(upper)):
@@ -179,6 +198,8 @@ def integrate_box(
         raise ValueError("All upper bounds must be strictly greater than lower bounds")
         
     volume = float(np.prod(upper - lower))
+    if not np.isfinite(volume):
+        raise ValueError("Volume is too large; numerical overflow occurred in high dimensions.")
     
     def uniform_sampler(n: int, rng: np.random.Generator) -> np.ndarray:
         # Generates an (n, dim) array of multidimensional uniform samples
@@ -194,7 +215,16 @@ def integrate_box(
 
 
 class SequentialMean:
-    """Sequential estimation of the mean using Welford's algorithm."""
+    """Sequential accumulator for the mean and variance using Welford's algorithm.
+    
+    Note: This is a sequential *accumulator*, not an automatic sequential 
+    *stopping* estimator. It does not decide when enough samples have been collected; 
+    the user must check `samples` or the standard error externally.
+    
+    Note on Intervals: We use a normal approximation interval. A Student-t 
+    interval would be more accurate for small sample sizes, but implementing 
+    the inverse t-distribution without SciPy is unnecessarily complex for this module.
+    """
     
     def __init__(self, confidence: float = 0.95):
         if not 0 < confidence < 1:
@@ -207,8 +237,15 @@ class SequentialMean:
     def update(self, values: np.ndarray | float) -> None:
         """Update the estimator with a batch of new observations."""
         values = np.atleast_1d(values)
+        
+        if values.size == 0:
+            raise ValueError("Cannot update with an empty batch.")
+        if values.ndim != 1:
+            raise ValueError("Observations must be one-dimensional.")
+        if not np.issubdtype(values.dtype, np.number):
+            raise ValueError("Observations must be numeric.")
         if not np.all(np.isfinite(values)):
-            raise ValueError("Observations must be finite")
+            raise ValueError("Observations must be finite.")
             
         n_b = len(values)
         mean_b = np.mean(values)
@@ -221,11 +258,24 @@ class SequentialMean:
         self.M2 += M2_b + delta**2 * self.n * n_b / total_n
         self.n = total_n
         
+    @property
+    def variance(self) -> float:
+        """Return the current sample variance (with Bessel's correction)."""
+        if self.n < 2:
+            raise ValueError("At least two observations are required for variance")
+        return float(self.M2 / (self.n - 1))
+        
+    @property
+    def standard_error(self) -> float:
+        """Return the current standard error of the mean."""
+        if self.n < 2:
+            raise ValueError("At least two observations are required for standard error")
+        return float(np.sqrt(self.variance / self.n))
+        
     def result(self) -> Estimate:
         """Return the current estimate and uncertainty."""
         if self.n < 2:
             raise ValueError("At least two observations are required for an estimate")
         value = self.mean
-        variance = self.M2 / (self.n - 1)
-        se = float(np.sqrt(variance / self.n))
+        se = self.standard_error
         return Estimate(value, se, _interval(value, se, self.confidence), self.n)
