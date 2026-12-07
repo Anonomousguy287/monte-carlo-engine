@@ -8,6 +8,24 @@ def _get_rng(rng: np.random.Generator | None) -> np.random.Generator:
     return np.random.default_rng() if rng is None else rng
 
 
+def time_grid(
+    steps: int,
+    time_horizon: float = 1.0,
+) -> np.ndarray:
+
+    """Generate a uniformly spaced time grid for a simulation path.
+    
+    Returns an array of length `steps + 1`, starting at 0.0 and ending at 
+    `time_horizon`.
+    """
+    if not np.isfinite(time_horizon) or time_horizon <= 0:
+        raise ValueError("time_horizon must be finite and strictly positive")
+    if steps < 0:
+        raise ValueError("steps must be non-negative")
+
+    return np.linspace(0.0, time_horizon, steps + 1)
+
+
 def discrete_random_walk(
     steps: int,
     prob_up: float = 0.5,
@@ -20,14 +38,21 @@ def discrete_random_walk(
     
     At each step, the walk goes up by `up_step` with probability `prob_up`, 
     and down by `down_step` otherwise.
+    
+    Returns an array of length `steps + 1`, starting at 0.0.
     """
-    if steps < 1:
-        raise ValueError("steps must be at least 1")
-    if not 0 <= prob_up <= 1:
-        raise ValueError("prob_up must be between 0 and 1")
+    if steps < 0:
+        raise ValueError("steps must be non-negative")
+    if not np.isfinite(prob_up) or not (0 <= prob_up <= 1):
+        raise ValueError("prob_up must be finite and between 0 and 1")
+    if not np.isfinite(up_step) or not np.isfinite(down_step):
+        raise ValueError("up_step and down_step must be finite")
 
     rng = _get_rng(rng)
     
+    if steps == 0:
+        return np.array([0.0])
+
     # Generate boolean mask of up/down moves
     moves_up = rng.random(steps) < prob_up
     
@@ -48,14 +73,19 @@ def brownian_motion(
 
     """Generate a standard Brownian motion (Wiener process) path.
     
-    W_t = W_{t-1} + sqrt(dt) * Z_t, where Z_t ~ N(0, 1).
+    W_{t+dt} = W_t + sqrt(dt) * Z_t, where Z_t ~ N(0, 1).
+    
+    Returns an array of length `steps + 1`, starting at 0.0.
     """
-    if steps < 1:
-        raise ValueError("steps must be at least 1")
-    if dt <= 0:
-        raise ValueError("dt must be strictly positive")
+    if steps < 0:
+        raise ValueError("steps must be non-negative")
+    if not np.isfinite(dt) or dt <= 0:
+        raise ValueError("dt must be finite and strictly positive")
 
     rng = _get_rng(rng)
+    
+    if steps == 0:
+        return np.array([0.0])
     
     # Standard normal increments
     z = rng.normal(0.0, 1.0, steps)
@@ -81,15 +111,29 @@ def geometric_brownian_motion(
     """Generate a Geometric Brownian Motion (GBM) path.
     
     Commonly used for stock prices. 
-    S_t = S_{t-1} * exp((mu - 0.5 * sigma^2) * dt + sigma * sqrt(dt) * Z_t)
+    S_{t+dt} = S_t * exp((mu - 0.5 * sigma^2) * dt + sigma * sqrt(dt) * Z_t)
+    
+    Returns an array of length `steps + 1`, starting at `s0`.
+    Note: Extremely large parameters or long time horizons may cause the 
+    exponential to overflow to infinity, which is mathematically expected 
+    for explosive GBM paths.
     """
-    if steps < 1:
-        raise ValueError("steps must be at least 1")
-    if s0 <= 0 or sigma <= 0 or time_horizon <= 0:
-        raise ValueError("s0, sigma, and time_horizon must be strictly positive")
+    if steps < 0:
+        raise ValueError("steps must be non-negative")
+    if not np.isfinite(s0) or s0 <= 0:
+        raise ValueError("s0 must be finite and strictly positive")
+    if not np.isfinite(mu):
+        raise ValueError("mu must be finite")
+    if not np.isfinite(sigma) or sigma < 0:
+        raise ValueError("sigma must be finite and non-negative")
+    if not np.isfinite(time_horizon) or time_horizon <= 0:
+        raise ValueError("time_horizon must be finite and strictly positive")
 
     rng = _get_rng(rng)
     
+    if steps == 0:
+        return np.array([s0])
+
     dt = time_horizon / steps
     
     # Precompute constants
@@ -102,7 +146,8 @@ def geometric_brownian_motion(
     # Calculate log returns
     log_returns = drift + diffusion * z
     
-    # Convert to price path
-    path = s0 * np.exp(np.insert(np.cumsum(log_returns), 0, 0.0))
+    # Convert to price path (using errstate to silence overflow warnings if it blows up)
+    with np.errstate(over="ignore"):
+        path = s0 * np.exp(np.insert(np.cumsum(log_returns), 0, 0.0))
     
     return path
