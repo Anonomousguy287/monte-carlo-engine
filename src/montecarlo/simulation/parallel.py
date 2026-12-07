@@ -69,7 +69,7 @@ def parallel_estimate_mean(
     and generated, so results will not be bit-for-bit identical across 
     different worker counts, even with the same master `seed`.
     """
-    if not isinstance(total_samples, int) or total_samples < 2:
+    if isinstance(total_samples, bool) or not isinstance(total_samples, int) or total_samples < 2:
         raise ValueError("total_samples must be an integer >= 2")
     if not 0 < confidence < 1:
         raise ValueError("confidence must be strictly between 0 and 1")

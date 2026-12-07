@@ -1,0 +1,95 @@
+"""Tests for parallel Monte Carlo estimation.
+
+The helper functions are deliberately defined at module level: ProcessPoolExecutor
+must be able to pickle them when it starts worker processes.
+"""
+
+import math
+
+import numpy as np
+import pytest
+
+from montecarlo.simulation.parallel import parallel_estimate_mean
+
+
+def _normal_sampler(samples, rng):
+    """Draw standard-normal samples using the worker's Generator."""
+    return rng.normal(size=samples)
+
+
+def _identity(values):
+    return values
+
+
+def _constant_three(values):
+    return np.full_like(values, 3.0, dtype=float)
+
+
+def _square(values):
+    return values**2
+
+
+def test_parallel_estimate_returns_estimate_with_expected_sample_count():
+    result = parallel_estimate_mean(
+        function=_identity,
+        sampler=_normal_sampler,
+        total_samples=1000,
+        workers=2,
+        seed=123,
+    )
+
+    assert result.samples == 1000
+    assert isinstance(result.value, float)
+    assert isinstance(result.standard_error, float)
+    assert len(result.confidence_interval) == 2
+    assert result.confidence_interval[0] <= result.value
+    assert result.value <= result.confidence_interval[1]
+
+
+def test_parallel_estimate_is_reproducible_with_same_seed_and_workers():
+    kwargs = dict(
+        function=_identity,
+        sampler=_normal_sampler,
+        total_samples=500,
+        workers=2,
+        seed=456,
+    )
+
+    first = parallel_estimate_mean(**kwargs)
+    second = parallel_estimate_mean(**kwargs)
+
+    assert first.value == second.value
+    assert first.standard_error == second.standard_error
+    assert first.confidence_interval == second.confidence_interval
+    assert first.samples == second.samples == 500
+
+
+def test_parallel_estimate_with_one_worker():
+    result = parallel_estimate_mean(
+        function=_identity,
+        sampler=_normal_sampler,
+        total_samples=100,
+        workers=1,
+        seed=7,
+    )
+
+    assert result.samples == 100
+    assert math.isfinite(result.value)
+    assert math.isfinite(result.standard_error)
+
+
+def test_parallel_estimate_caps_workers_when_there_are_few_samples():
+    # Four samples cannot be split among more than two workers because each
+    # worker's estimate_mean call needs at least two observations.
+    result = parallel_estimate_mean(
+        function=_identity,
+        sampler=_normal_sampler,
+        total_samples=4,
+        workers=20,
+        seed=8,
+    )
+
+    assert result.samples == 4
+    assert math.isfinite(result.value)
+    assert math.isfinite(result.standard_error)
+
