@@ -42,10 +42,14 @@ def running_variance(
     running_sum_sq = np.cumsum(values**2)
     
     # Sample variance with Bessel's correction (ddof=1)
-    variance = (running_sum_sq - (running_sum**2) / n) / (n - 1)
-    
-    # The first element has no variance
-    variance[0] = 0.0
+    variance = np.zeros_like(running_sum, dtype=float)
+
+    # Filtering 0 condition
+    variance[1:] = (
+        running_sum_sq[1:]
+        - (running_sum[1:] ** 2) / n[1:]
+    ) / (n[1:] - 1)
+
     return variance
 
 
