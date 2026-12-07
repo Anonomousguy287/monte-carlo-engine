@@ -1,10 +1,10 @@
 import numpy as np
 import pytest
 
-from montecarlo.simulation.estimators import(
+from montecarlo.simulation.estimators import (
     estimate_probability,
     integrate,
-    estimate_mean
+    estimate_mean,
 )
 
 
@@ -26,6 +26,7 @@ def test_probability_standard_normal_tail():
 def test_integrate_rejects_invalid_bounds():
     with pytest.raises(ValueError):
         integrate(lambda x: x, 1.0, 1.0, samples=100)
+
 
 def test_estimate_mean_rejects_one_sample():
     with pytest.raises(ValueError):
