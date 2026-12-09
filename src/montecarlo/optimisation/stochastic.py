@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 from typing import Callable, Sequence
@@ -13,19 +12,62 @@ from .base import (
 )
 
 
-# Types
-
 StochasticObjective = Callable[[Array, np.random.Generator], float]
 GradientFunction = Callable[[Array], Array]
 
 
-# Shared helper functions
+def _validate_samples(samples: int) -> None:
+    if (
+        isinstance(samples, bool)
+        or not isinstance(samples, (int, np.integer))
+        or samples <= 0
+    ):
+        raise ValueError("samples must be a positive integer.")
 
-def _validate_samples(
-    samples: int,
+
+def _validate_point(x: Array) -> Array:
+    x = np.asarray(x, dtype=float)
+
+    if (
+        x.ndim != 1
+        or x.size == 0
+        or not np.all(np.isfinite(x))
+    ):
+        raise ValueError(
+            "x must be a non-empty finite one-dimensional array."
+        )
+
+    return x.copy()
+
+
+def _validate_positive_finite(
+    value: float,
+    name: str,
 ) -> None:
-    if samples <= 0:
-        raise ValueError("samples must be positive.")
+    if not np.isfinite(value) or value <= 0:
+        raise ValueError(f"{name} must be positive and finite.")
+
+
+def _validate_risk_weight(risk_weight: float) -> None:
+    if not np.isfinite(risk_weight) or risk_weight < 0:
+        raise ValueError(
+            "risk_weight must be non-negative and finite."
+        )
+
+
+def _evaluate_stochastic_objective(
+    objective: StochasticObjective,
+    x: Array,
+    rng: np.random.Generator,
+) -> float:
+    value = np.asarray(objective(x, rng), dtype=float)
+
+    if value.ndim != 0 or not np.isfinite(value):
+        raise FloatingPointError(
+            "Stochastic objective must return a finite scalar."
+        )
+
+    return float(value)
 
 
 def _evaluate_samples(
@@ -34,21 +76,15 @@ def _evaluate_samples(
     rng: np.random.Generator,
     samples: int,
 ) -> Array:
-    """
-    Evaluate a stochastic objective repeatedly.
-    """
-
     _validate_samples(samples)
 
     values = np.asarray(
-        [objective(x, rng) for _ in range(samples)],
+        [
+            _evaluate_stochastic_objective(objective, x, rng)
+            for _ in range(samples)
+        ],
         dtype=float,
     )
-
-    if not np.all(np.isfinite(values)):
-        raise FloatingPointError(
-            "Stochastic objective returned non-finite values."
-        )
 
     return values
 
@@ -82,10 +118,10 @@ def _numerical_gradient(
     Estimate a gradient using central finite differences.
     """
 
-    if step <= 0:
-        raise ValueError("step must be positive.")
+    _validate_positive_finite(step, "step")
+    x = _validate_point(x)
 
-    gradient = np.zeros_like(x, dtype=float)
+    gradient = np.zeros_like(x)
 
     for i in range(len(x)):
         forward = x.copy()
@@ -94,9 +130,93 @@ def _numerical_gradient(
         forward[i] += step
         backward[i] -= step
 
+        f_forward = np.asarray(objective(forward), dtype=float)
+        f_backward = np.asarray(objective(backward), dtype=float)
+
+        if (
+            f_forward.ndim != 0
+            or f_backward.ndim != 0
+            or not np.isfinite(f_forward)
+            or not np.isfinite(f_backward)
+        ):
+            raise FloatingPointError(
+                "Objective must return finite scalar values."
+            )
+
         gradient[i] = (
-            objective(forward) - objective(backward)
+            float(f_forward) - float(f_backward)
         ) / (2.0 * step)
+
+    if not np.all(np.isfinite(gradient)):
+        raise FloatingPointError(
+            "Numerical gradient contains non-finite values."
+        )
+
+    return gradient
+
+
+def _common_random_number_gradient(
+    objective: StochasticObjective,
+    x: Array,
+    rng: np.random.Generator,
+    samples: int,
+    step: float = 1e-5,
+) -> Array:
+    """
+    Estimate a stochastic gradient using common random numbers.
+
+    The same random seeds are used for positive and negative
+    perturbations to reduce the variance of the gradient estimate.
+    """
+
+    _validate_samples(samples)
+    _validate_positive_finite(step, "step")
+    x = _validate_point(x)
+
+    seeds = rng.integers(
+        0,
+        np.iinfo(np.int64).max,
+        size=samples,
+    )
+
+    gradient = np.zeros_like(x)
+
+    for i in range(len(x)):
+        forward = x.copy()
+        backward = x.copy()
+
+        forward[i] += step
+        backward[i] -= step
+
+        differences = []
+
+        for seed in seeds:
+            seed = int(seed)
+
+            value_forward = _evaluate_stochastic_objective(
+                objective,
+                forward,
+                np.random.default_rng(seed),
+            )
+
+            value_backward = _evaluate_stochastic_objective(
+                objective,
+                backward,
+                np.random.default_rng(seed),
+            )
+
+            differences.append(
+                value_forward - value_backward
+            )
+
+        gradient[i] = (
+            np.mean(differences) / (2.0 * step)
+        )
+
+    if not np.all(np.isfinite(gradient)):
+        raise FloatingPointError(
+            "Stochastic gradient contains non-finite values."
+        )
 
     return gradient
 
@@ -121,8 +241,6 @@ def _make_result(
     )
 
 
-# Stochastic Approximation
-
 class StochasticApproximation(Optimiser):
     """
     Stochastic approximation using noisy gradient estimates.
@@ -144,6 +262,7 @@ class StochasticApproximation(Optimiser):
         super().__init__(objective, config)
 
         _validate_samples(samples_per_iteration)
+        _validate_positive_finite(decay, "decay")
 
         if not 0.5 < decay <= 1.0:
             raise ValueError(
@@ -155,26 +274,18 @@ class StochasticApproximation(Optimiser):
         self.rng = np.random.default_rng(self.config.seed)
 
     def minimise(self, x0: Array) -> OptimisationResult:
-        x = np.asarray(x0, dtype=float).copy()
+        x = _validate_point(x0)
 
         history = []
-
         previous_value = None
         converged = False
 
         for iteration in range(1, self.config.max_iterations + 1):
-
-            def estimated_objective(point: Array) -> float:
-                return _mean_objective(
-                    self.objective,
-                    point,
-                    self.rng,
-                    self.samples_per_iteration,
-                )
-
-            gradient = _numerical_gradient(
-                estimated_objective,
+            gradient = _common_random_number_gradient(
+                self.objective,
                 x,
+                self.rng,
+                self.samples_per_iteration,
             )
 
             learning_rate = (
@@ -184,7 +295,13 @@ class StochasticApproximation(Optimiser):
 
             x -= learning_rate * gradient
 
-            current_value = estimated_objective(x)
+            current_value = _mean_objective(
+                self.objective,
+                x,
+                self.rng,
+                self.samples_per_iteration,
+            )
+
             history.append(current_value)
 
             if previous_value is not None:
@@ -203,8 +320,6 @@ class StochasticApproximation(Optimiser):
             history,
         )
 
-
-# Simultaneous Perturbation Stochastic Approximation (SPSA)
 
 class SPSA(Optimiser):
     """
@@ -226,15 +341,20 @@ class SPSA(Optimiser):
     ):
         super().__init__(objective, config)
 
-        if a <= 0 or c <= 0:
-            raise ValueError("a and c must be positive.")
+        for value, name in (
+            (a, "a"),
+            (c, "c"),
+            (alpha, "alpha"),
+            (gamma, "gamma"),
+        ):
+            _validate_positive_finite(value, name)
 
-        if alpha <= 0 or gamma <= 0:
-            raise ValueError("alpha and gamma must be positive.")
-
-        if stability_constant < 0:
+        if (
+            not np.isfinite(stability_constant)
+            or stability_constant < 0
+        ):
             raise ValueError(
-                "stability_constant cannot be negative."
+                "stability_constant must be non-negative and finite."
             )
 
         self.a = a
@@ -246,47 +366,51 @@ class SPSA(Optimiser):
         self.rng = np.random.default_rng(self.config.seed)
 
     def minimise(self, x0: Array) -> OptimisationResult:
-        x = np.asarray(x0, dtype=float).copy()
+        x = _validate_point(x0)
 
         history = []
         converged = False
 
         for iteration in range(1, self.config.max_iterations + 1):
-
             ak = self.a / (
                 (iteration + self.stability_constant) ** self.alpha
             )
 
             ck = self.c / (iteration ** self.gamma)
 
-            # Random perturbation vector containing -1 and +1.
             delta = self.rng.choice(
                 [-1.0, 1.0],
                 size=x.shape,
             )
 
-            y_plus = self.objective(
-                x + ck * delta,
-                self.rng,
-            )
-
-            y_minus = self.objective(
-                x - ck * delta,
-                self.rng,
-            )
-
-            if not (
-                np.isfinite(y_plus)
-                and np.isfinite(y_minus)
-            ):
-                raise FloatingPointError(
-                    "SPSA objective returned non-finite values."
+            scenario_seed = int(
+                self.rng.integers(
+                    0,
+                    np.iinfo(np.int64).max,
                 )
+            )
+
+            y_plus = _evaluate_stochastic_objective(
+                self.objective,
+                x + ck * delta,
+                np.random.default_rng(scenario_seed),
+            )
+
+            y_minus = _evaluate_stochastic_objective(
+                self.objective,
+                x - ck * delta,
+                np.random.default_rng(scenario_seed),
+            )
 
             gradient = (
                 (y_plus - y_minus)
                 / (2.0 * ck * delta)
             )
+
+            if not np.all(np.isfinite(gradient)):
+                raise FloatingPointError(
+                    "SPSA gradient contains non-finite values."
+                )
 
             x -= ak * gradient
 
@@ -314,8 +438,6 @@ class SPSA(Optimiser):
         )
 
 
-# Stochastic Gradient Descent with noisy objectives
-
 class NoisyStochasticGradientDescent(Optimiser):
     """
     Stochastic gradient descent where gradients are estimated
@@ -335,9 +457,7 @@ class NoisyStochasticGradientDescent(Optimiser):
         super().__init__(objective, config)
 
         _validate_samples(samples_per_gradient)
-
-        if gradient_step <= 0:
-            raise ValueError("gradient_step must be positive.")
+        _validate_positive_finite(gradient_step, "gradient_step")
 
         self.samples_per_gradient = samples_per_gradient
         self.gradient_step = gradient_step
@@ -345,57 +465,23 @@ class NoisyStochasticGradientDescent(Optimiser):
         self.rng = np.random.default_rng(self.config.seed)
 
     def _estimate_gradient(self, x: Array) -> Array:
-        gradient = np.zeros_like(x, dtype=float)
+        x = _validate_point(x)
 
-        # Re-use the same random seeds for each pair of evaluations.
-        seeds = self.rng.integers(
-            0,
-            np.iinfo(np.int64).max,
-            size=self.samples_per_gradient,
+        return _common_random_number_gradient(
+            self.objective,
+            x,
+            self.rng,
+            self.samples_per_gradient,
+            self.gradient_step,
         )
 
-        for i in range(len(x)):
-            forward = x.copy()
-            backward = x.copy()
-
-            forward[i] += self.gradient_step
-            backward[i] -= self.gradient_step
-
-            differences = []
-
-            for seed in seeds:
-                rng_forward = np.random.default_rng(int(seed))
-                rng_backward = np.random.default_rng(int(seed))
-
-                f_forward = self.objective(
-                    forward,
-                    rng_forward,
-                )
-
-                f_backward = self.objective(
-                    backward,
-                    rng_backward,
-                )
-
-                differences.append(
-                    f_forward - f_backward
-                )
-
-            gradient[i] = (
-                np.mean(differences)
-                / (2.0 * self.gradient_step)
-            )
-
-        return gradient
-
     def minimise(self, x0: Array) -> OptimisationResult:
-        x = np.asarray(x0, dtype=float).copy()
+        x = _validate_point(x0)
 
         history = []
         converged = False
 
         for iteration in range(1, self.config.max_iterations + 1):
-
             gradient = self._estimate_gradient(x)
 
             x -= self.config.learning_rate * gradient
@@ -424,8 +510,6 @@ class NoisyStochasticGradientDescent(Optimiser):
         )
 
 
-# Sample Average Approximation (SAA)
-
 class SampleAverageApproximation(Optimiser):
     """
     Sample Average Approximation.
@@ -446,11 +530,10 @@ class SampleAverageApproximation(Optimiser):
         super().__init__(objective, config)
 
         _validate_samples(sample_count)
-
-        if finite_difference_step <= 0:
-            raise ValueError(
-                "finite_difference_step must be positive."
-            )
+        _validate_positive_finite(
+            finite_difference_step,
+            "finite_difference_step",
+        )
 
         self.sample_count = sample_count
         self.finite_difference_step = finite_difference_step
@@ -458,9 +541,8 @@ class SampleAverageApproximation(Optimiser):
         self.rng = np.random.default_rng(self.config.seed)
 
     def minimise(self, x0: Array) -> OptimisationResult:
-        x = np.asarray(x0, dtype=float).copy()
+        x = _validate_point(x0)
 
-        # Generate a fixed set of random seeds for the scenarios.
         scenario_seeds = self.rng.integers(
             0,
             np.iinfo(np.int64).max,
@@ -468,21 +550,14 @@ class SampleAverageApproximation(Optimiser):
         )
 
         def sample_average(point: Array) -> float:
-            values = []
-
-            for seed in scenario_seeds:
-                scenario_rng = np.random.default_rng(int(seed))
-
-                values.append(
-                    self.objective(point, scenario_rng)
+            values = [
+                _evaluate_stochastic_objective(
+                    self.objective,
+                    point,
+                    np.random.default_rng(int(seed)),
                 )
-
-            values = np.asarray(values, dtype=float)
-
-            if not np.all(np.isfinite(values)):
-                raise FloatingPointError(
-                    "SAA objective returned non-finite values."
-                )
+                for seed in scenario_seeds
+            ]
 
             return float(np.mean(values))
 
@@ -490,7 +565,6 @@ class SampleAverageApproximation(Optimiser):
         converged = False
 
         for iteration in range(1, self.config.max_iterations + 1):
-
             gradient = _numerical_gradient(
                 sample_average,
                 x,
@@ -521,8 +595,6 @@ class SampleAverageApproximation(Optimiser):
         )
 
 
-# Ranking and Selection
-
 def ranking_and_selection(
     candidates: Sequence[Array],
     objective: StochasticObjective,
@@ -537,16 +609,32 @@ def ranking_and_selection(
 
     _validate_samples(samples_per_candidate)
 
+    candidate_arrays = [
+        _validate_point(candidate)
+        for candidate in candidates
+    ]
+
+    if not candidate_arrays:
+        raise ValueError("At least one candidate is required.")
+
+    if any(
+        candidate.shape != candidate_arrays[0].shape
+        for candidate in candidate_arrays
+    ):
+        raise ValueError(
+            "All candidates must have the same dimensions."
+        )
+
     rng = np.random.default_rng(seed)
 
     means = []
     standard_deviations = []
     sample_results = []
 
-    for candidate in candidates:
+    for candidate in candidate_arrays:
         values = _evaluate_samples(
             objective,
-            np.asarray(candidate, dtype=float),
+            candidate,
             rng,
             samples_per_candidate,
         )
@@ -565,18 +653,13 @@ def ranking_and_selection(
 
     return {
         "best_candidate_index": best_index,
-        "best_candidate": np.asarray(
-            candidates[best_index],
-            dtype=float,
-        ).copy(),
+        "best_candidate": candidate_arrays[best_index].copy(),
         "estimated_mean": means[best_index],
         "means": means,
         "standard_deviations": standard_deviations,
         "samples": sample_results,
     }
 
-
-# Response Surface Methodology
 
 class ResponseSurfaceMethodology:
     """
@@ -603,21 +686,24 @@ class ResponseSurfaceMethodology:
         if X.ndim != 2:
             raise ValueError("X must be a two-dimensional array.")
 
+        if X.shape[0] == 0 or X.shape[1] == 0:
+            raise ValueError(
+                "X must contain observations and at least one feature."
+            )
+
+        if not np.all(np.isfinite(X)):
+            raise ValueError("X must contain only finite values.")
+
         rows, dimensions = X.shape
 
-        columns = [
-            np.ones(rows),
-        ]
+        columns = [np.ones(rows)]
 
-        # Linear terms.
         for i in range(dimensions):
             columns.append(X[:, i])
 
-        # Squared terms.
         for i in range(dimensions):
             columns.append(X[:, i] ** 2)
 
-        # Interaction terms.
         for i in range(dimensions):
             for j in range(i + 1, dimensions):
                 columns.append(X[:, i] * X[:, j])
@@ -640,6 +726,11 @@ class ResponseSurfaceMethodology:
                 "X and y must contain the same number of observations."
             )
 
+        if len(y) == 0:
+            raise ValueError(
+                "Training data must contain at least one observation."
+            )
+
         if not (
             np.all(np.isfinite(X))
             and np.all(np.isfinite(y))
@@ -648,12 +739,13 @@ class ResponseSurfaceMethodology:
 
         design = self._design_matrix(X)
 
-        self.coefficients, *_ = np.linalg.lstsq(
+        coefficients, *_ = np.linalg.lstsq(
             design,
             y,
             rcond=None,
         )
 
+        self.coefficients = coefficients
         self.dimension = X.shape[1]
 
         return self
@@ -669,6 +761,11 @@ class ResponseSurfaceMethodology:
         if X.ndim == 1:
             X = X.reshape(1, -1)
 
+        if X.ndim != 2:
+            raise ValueError(
+                "X must be a one- or two-dimensional array."
+            )
+
         if X.shape[1] != self.dimension:
             raise ValueError(
                 "Input dimension does not match fitted model."
@@ -676,8 +773,6 @@ class ResponseSurfaceMethodology:
 
         return self._design_matrix(X) @ self.coefficients
 
-
-# Evolutionary optimisation with noisy fitness
 
 class NoisyEvolutionaryOptimisation(Optimiser):
     """
@@ -701,24 +796,27 @@ class NoisyEvolutionaryOptimisation(Optimiser):
     ):
         super().__init__(objective, config)
 
-        if population_size < 2:
+        if (
+            isinstance(population_size, bool)
+            or not isinstance(population_size, (int, np.integer))
+            or population_size < 2
+        ):
             raise ValueError(
-                "population_size must be at least 2."
+                "population_size must be an integer of at least 2."
             )
 
-        if not 0 < elite_fraction < 1:
+        if (
+            not np.isfinite(elite_fraction)
+            or not 0 < elite_fraction < 1
+        ):
             raise ValueError(
                 "elite_fraction must be between 0 and 1."
             )
 
-        if mutation_scale <= 0:
-            raise ValueError(
-                "mutation_scale must be positive."
-            )
-
+        _validate_positive_finite(mutation_scale, "mutation_scale")
         _validate_samples(samples_per_candidate)
 
-        self.population_size = population_size
+        self.population_size = int(population_size)
         self.elite_fraction = elite_fraction
         self.mutation_scale = mutation_scale
         self.samples_per_candidate = samples_per_candidate
@@ -726,7 +824,7 @@ class NoisyEvolutionaryOptimisation(Optimiser):
         self.rng = np.random.default_rng(self.config.seed)
 
     def minimise(self, x0: Array) -> OptimisationResult:
-        x0 = np.asarray(x0, dtype=float)
+        x0 = _validate_point(x0)
 
         population = (
             x0
@@ -743,8 +841,10 @@ class NoisyEvolutionaryOptimisation(Optimiser):
             int(self.population_size * self.elite_fraction),
         )
 
-        for iteration in range(1, self.config.max_iterations + 1):
+        best_point = None
+        best_score = float("inf")
 
+        for iteration in range(1, self.config.max_iterations + 1):
             scores = np.asarray([
                 _mean_objective(
                     self.objective,
@@ -755,8 +855,17 @@ class NoisyEvolutionaryOptimisation(Optimiser):
                 for candidate in population
             ])
 
-            best_index = int(np.argmin(scores))
-            best_score = float(scores[best_index])
+            generation_best_index = int(np.argmin(scores))
+            generation_best_score = float(
+                scores[generation_best_index]
+            )
+
+            if generation_best_score < best_score:
+                best_score = generation_best_score
+                best_point = population[
+                    generation_best_index
+                ].copy()
+
             history.append(best_score)
 
             if len(history) > 1:
@@ -784,10 +893,6 @@ class NoisyEvolutionaryOptimisation(Optimiser):
 
             population = np.asarray(next_population)
 
-        best_index = int(np.argmin(scores))
-        best_point = population[best_index].copy()
-
-        # Re-evaluate the final candidate to obtain a fresh estimate.
         final_value = _mean_objective(
             self.objective,
             best_point,
@@ -805,11 +910,10 @@ class NoisyEvolutionaryOptimisation(Optimiser):
             {
                 "population_size": self.population_size,
                 "samples_per_candidate": self.samples_per_candidate,
+                "best_generation_estimate": best_score,
             },
         )
 
-
-# Common Random Numbers
 
 def compare_with_common_random_numbers(
     objective: StochasticObjective,
@@ -826,6 +930,14 @@ def compare_with_common_random_numbers(
     """
 
     _validate_samples(samples)
+
+    candidate_a = _validate_point(candidate_a)
+    candidate_b = _validate_point(candidate_b)
+
+    if candidate_a.shape != candidate_b.shape:
+        raise ValueError(
+            "Both candidates must have the same dimensions."
+        )
 
     rng = np.random.default_rng(seed)
 
@@ -844,8 +956,17 @@ def compare_with_common_random_numbers(
         rng_a = np.random.default_rng(scenario_seed)
         rng_b = np.random.default_rng(scenario_seed)
 
-        value_a = float(objective(candidate_a, rng_a))
-        value_b = float(objective(candidate_b, rng_b))
+        value_a = _evaluate_stochastic_objective(
+            objective,
+            candidate_a,
+            rng_a,
+        )
+
+        value_b = _evaluate_stochastic_objective(
+            objective,
+            candidate_b,
+            rng_b,
+        )
 
         values_a.append(value_a)
         values_b.append(value_b)
@@ -864,8 +985,6 @@ def compare_with_common_random_numbers(
         "samples": samples,
     }
 
-
-# Variance-reduced stochastic optimisation
 
 class VarianceReducedGradient:
     """
@@ -907,14 +1026,24 @@ class VarianceReducedGradient:
                 "All gradient arrays must have the same shape."
             )
 
+        if not all(
+            np.all(np.isfinite(gradient))
+            for gradient in (
+                current_gradient,
+                reference_gradient,
+                reference_gradient_at_current,
+            )
+        ):
+            raise ValueError(
+                "Gradient arrays must contain only finite values."
+            )
+
         return (
             current_gradient
             - reference_gradient_at_current
             + reference_gradient
         )
 
-
-# Robust optimisation
 
 class RobustOptimisation(Optimiser):
     """
@@ -937,11 +1066,7 @@ class RobustOptimisation(Optimiser):
         super().__init__(objective, config)
 
         _validate_samples(samples)
-
-        if risk_weight < 0:
-            raise ValueError(
-                "risk_weight cannot be negative."
-            )
+        _validate_risk_weight(risk_weight)
 
         self.samples = samples
         self.risk_weight = risk_weight
@@ -952,6 +1077,8 @@ class RobustOptimisation(Optimiser):
         self,
         x: Array,
     ) -> dict:
+        x = _validate_point(x)
+
         values = _evaluate_samples(
             self.objective,
             x,
@@ -977,17 +1104,40 @@ class RobustOptimisation(Optimiser):
         }
 
     def minimise(self, x0: Array) -> OptimisationResult:
-        x = np.asarray(x0, dtype=float).copy()
+        x = _validate_point(x0)
 
         history = []
         converged = False
 
-        def risk_objective(point: Array) -> float:
-            return self.evaluate_risk(point)[
-                "risk_adjusted_value"
-            ]
-
         for iteration in range(1, self.config.max_iterations + 1):
+            seeds = self.rng.integers(
+                0,
+                np.iinfo(np.int64).max,
+                size=self.samples,
+            )
+
+            def risk_objective(point: Array) -> float:
+                values = np.asarray([
+                    _evaluate_stochastic_objective(
+                        self.objective,
+                        point,
+                        np.random.default_rng(int(seed)),
+                    )
+                    for seed in seeds
+                ])
+
+                mean = float(np.mean(values))
+
+                standard_deviation = (
+                    float(np.std(values, ddof=1))
+                    if self.samples > 1
+                    else 0.0
+                )
+
+                return (
+                    mean
+                    + self.risk_weight * standard_deviation
+                )
 
             gradient = _numerical_gradient(
                 risk_objective,
@@ -996,12 +1146,7 @@ class RobustOptimisation(Optimiser):
 
             x -= self.config.learning_rate * gradient
 
-            evaluation = self.evaluate_risk(x)
-
-            current_value = evaluation[
-                "risk_adjusted_value"
-            ]
-
+            current_value = risk_objective(x)
             history.append(current_value)
 
             if len(history) > 1:
@@ -1021,8 +1166,6 @@ class RobustOptimisation(Optimiser):
             final_evaluation,
         )
 
-
-# Optimisation under uncertainty
 
 class OptimisationUnderUncertainty(Optimiser):
     """
@@ -1046,11 +1189,7 @@ class OptimisationUnderUncertainty(Optimiser):
         super().__init__(objective, config)
 
         _validate_samples(scenario_count)
-
-        if risk_weight < 0:
-            raise ValueError(
-                "risk_weight cannot be negative."
-            )
+        _validate_risk_weight(risk_weight)
 
         self.scenario_generator = scenario_generator
         self.scenario_count = scenario_count
@@ -1063,18 +1202,29 @@ class OptimisationUnderUncertainty(Optimiser):
         x: Array,
         scenarios: Sequence[object],
     ) -> dict:
-        values = np.asarray(
-            [
-                self.objective(x, scenario)
-                for scenario in scenarios
-            ],
-            dtype=float,
-        )
+        x = _validate_point(x)
 
-        if not np.all(np.isfinite(values)):
-            raise FloatingPointError(
-                "Scenario evaluation returned non-finite values."
+        if len(scenarios) == 0:
+            raise ValueError(
+                "At least one scenario is required."
             )
+
+        values = []
+
+        for scenario in scenarios:
+            value = np.asarray(
+                self.objective(x, scenario),
+                dtype=float,
+            )
+
+            if value.ndim != 0 or not np.isfinite(value):
+                raise FloatingPointError(
+                    "Scenario objective must return finite scalar values."
+                )
+
+            values.append(float(value))
+
+        values = np.asarray(values, dtype=float)
 
         mean = float(np.mean(values))
 
@@ -1091,10 +1241,8 @@ class OptimisationUnderUncertainty(Optimiser):
         }
 
     def minimise(self, x0: Array) -> OptimisationResult:
-        x = np.asarray(x0, dtype=float).copy()
+        x = _validate_point(x0)
 
-        # Fixed scenarios make the optimisation objective
-        # consistent throughout this run.
         scenarios = [
             self.scenario_generator(self.rng)
             for _ in range(self.scenario_count)
@@ -1110,7 +1258,6 @@ class OptimisationUnderUncertainty(Optimiser):
         converged = False
 
         for iteration in range(1, self.config.max_iterations + 1):
-
             gradient = _numerical_gradient(
                 scenario_objective,
                 x,
