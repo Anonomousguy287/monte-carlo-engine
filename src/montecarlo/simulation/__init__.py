@@ -1,4 +1,5 @@
-"""Simulation module for Monte Carlo estimation, sampling, and distributions."""
+"""Simulation modules"""
+
 from .core import (
     SimulationConfig,
     SimulationContext,
@@ -14,6 +15,7 @@ from .estimators import (
     integrate_box,
     SequentialMean,
 )
+
 from .distributions import (
     Distribution,
     ContinuousDistribution,
@@ -33,6 +35,7 @@ from .distributions import (
     Empirical,
     GaussianKDE,
 )
+
 from .sampling import (
     box_muller,
     normal,
@@ -40,11 +43,13 @@ from .sampling import (
     exponential,
     inverse_transform,
 )
+
 from .variance_reduction import (
     estimate_antithetic_uniform,
     estimate_control_variates,
     estimate_importance_sampling,
 )
+
 from .convergence import (
     running_mean,
     running_variance,
@@ -53,12 +58,14 @@ from .convergence import (
     check_running_mean_stability,
     gelman_rubin,
 )
+
 from .random_walks import (
     time_grid,
     discrete_random_walk,
     brownian_motion,
     geometric_brownian_motion,
 )
+
 from .parallel import (
     parallel_estimate_mean,
 )
