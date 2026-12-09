@@ -72,9 +72,86 @@ from .simulation import (
 
 # Optimisation
 
-# from .optimisation import(
+from .optimisation import(
+    # Base
+    Array,
+    ObjectiveFunction,
+    evaluate_objective,
+    OptimisationConfig,
+    ConvergenceCriteria,
+    OptimisationResult,
+    Optimiser, 
 
-# )
+    # Constrained
+    ConstraintFunction,
+    ProjectionFunction,
+    PenaltyMethod,
+    BarrierMethod,
+    InteriorPointMethod,
+    AugmentedLagrangianMethod,
+    ProjectedGradientDescent,
+    ActiveSetMethod,
+    LagrangeMultiplierMethod,
+    KKTConditions,
+    SequentialQuadraticProgramming,
+    LinearProgramming,
+    QuadraticProgramming,
+    ConvexOptimisation,
+
+    # Derivative Free
+    RandomSearch,
+    GridSearch,
+    NelderMead,
+    SimulatedAnnealing,
+    DifferentialEvolution,
+    ParticleSwarmOptimisation,
+    GeneticAlgorithm,
+    PowellMethod,
+    minimize_scalar_along_direction,
+    PatternSearch,
+    HookeJeeves,
+    BayesianOptimisation,
+    CMAES,
+
+    # Diagnostics
+    check_gradient,
+    convergence_rate,
+    compare_convergence,
+    constraint_violation,
+    compare_iterations,
+    FunctionEvaluationCounter,
+    analyse_initial_conditions,
+    analyse_hyperparameters,
+    check_numerical_stability,
+    compare_with_scipy,
+
+    # Gradient_Based
+    numerical_gradient,
+    GradientDescent,
+    StochasticGradientDescent,
+    MiniBatchGradientDescent,
+    Momentum,
+    NesterovAcceleratedGradient,
+    Adagrad,
+    RMSProp,
+    Adam,
+    AdamW,
+
+    # Stochastic
+    StochasticObjective,
+    GradientFunction,
+    StochasticApproximation,
+    SPSA,
+    NoisyStochasticGradientDescent,
+    SampleAverageApproximation,
+    ranking_and_selection,
+    ResponseSurfaceMethodology,
+    NoisyEvolutionaryOptimisation,
+    compare_with_common_random_numbers,
+    VarianceReducedGradient,
+    RobustOptimisation,
+    OptimisationUnderUncertainty,
+)
 
 
 
@@ -87,12 +164,16 @@ __version__ = "0.1.0"
 # Public API
 
 __all__ = [
-    # Simulation - Core
+    # =========================================================================
+    # Simulation API
+    # =========================================================================
+
+    # Core
     "SimulationConfig",
     "SimulationContext",
     "iter_batches",
 
-    # Simulation - Estimators
+    # Estimators
     "Estimate",
     "estimate_mean",
     "estimate_variance",
@@ -101,7 +182,7 @@ __all__ = [
     "integrate_box",
     "SequentialMean",
 
-    # Simulation - Distributions
+    # Distributions
     "Distribution",
     "ContinuousDistribution",
     "DiscreteDistribution",
@@ -120,19 +201,19 @@ __all__ = [
     "Empirical",
     "GaussianKDE",
 
-    # Simulation - Sampling
+    # Sampling
     "box_muller",
     "normal",
     "uniform",
     "exponential",
     "inverse_transform",
 
-    # Simulation - Variance Reduction
+    # Variance Reduction
     "estimate_antithetic_uniform",
     "estimate_control_variates",
     "estimate_importance_sampling",
 
-    # Simulation - Convergence
+    # Convergence
     "running_mean",
     "running_variance",
     "running_standard_error",
@@ -140,22 +221,96 @@ __all__ = [
     "check_running_mean_stability",
     "gelman_rubin",
 
-    # Simulation - Random Walks
+    # Random Walks
     "time_grid",
     "discrete_random_walk",
     "brownian_motion",
     "geometric_brownian_motion",
 
-    # Simulation - Parallel
+    # Parallel
     "parallel_estimate_mean",
 
-    # Optimisation - Shared Foundations
+    # =========================================================================
+    # Optimisation API
+    # =========================================================================
+
+    # Base
+    "Array",
+    "ObjectiveFunction",
+    "evaluate_objective",
     "OptimisationConfig",
     "ConvergenceCriteria",
     "OptimisationResult",
     "Optimiser",
 
-    # Optimisation - Package
-    "optimisation",
+    # Constrained
+    "ConstraintFunction",
+    "ProjectionFunction",
+    "PenaltyMethod",
+    "BarrierMethod",
+    "InteriorPointMethod",
+    "AugmentedLagrangianMethod",
+    "ProjectedGradientDescent",
+    "ActiveSetMethod",
+    "LagrangeMultiplierMethod",
+    "KKTConditions",
+    "SequentialQuadraticProgramming",
+    "LinearProgramming",
+    "QuadraticProgramming",
+    "ConvexOptimisation",
 
+    # Derivative Free
+    "RandomSearch",
+    "GridSearch",
+    "NelderMead",
+    "SimulatedAnnealing",
+    "DifferentialEvolution",
+    "ParticleSwarmOptimisation",
+    "GeneticAlgorithm",
+    "PowellMethod",
+    "minimize_scalar_along_direction",
+    "PatternSearch",
+    "HookeJeeves",
+    "BayesianOptimisation",
+    "CMAES",
+
+    # Diagnostics
+    "check_gradient",
+    "convergence_rate",
+    "compare_convergence",
+    "constraint_violation",
+    "compare_iterations",
+    "FunctionEvaluationCounter",
+    "analyse_initial_conditions",
+    "analyse_hyperparameters",
+    "check_numerical_stability",
+    "compare_with_scipy",
+
+    # Gradient Based
+    "numerical_gradient",
+    "GradientDescent",
+    "StochasticGradientDescent",
+    "MiniBatchGradientDescent",
+    "Momentum",
+    "NesterovAcceleratedGradient",
+    "Adagrad",
+    "RMSProp",
+    "Adam",
+    "AdamW",
+
+    # Stochastic
+    "StochasticObjective",
+    "GradientFunction",
+    "StochasticApproximation",
+    "SPSA",
+    "NoisyStochasticGradientDescent",
+    "SampleAverageApproximation",
+    "ranking_and_selection",
+    "ResponseSurfaceMethodology",
+    "NoisyEvolutionaryOptimisation",
+    "compare_with_common_random_numbers",
+    "VarianceReducedGradient",
+    "RobustOptimisation",
+    "OptimisationUnderUncertainty",
+    
 ]
