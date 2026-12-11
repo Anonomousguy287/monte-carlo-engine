@@ -16,6 +16,7 @@ pybind11_add_module(_core
     src/sampling.cpp
     src/variance_reduction.cpp
     src/control_variates.cpp
+    src/importance_sampling.cpp
 )
 
 target_include_directories(_core PRIVATE include)
@@ -45,11 +46,13 @@ if(BUILD_TESTING)
         ../tests/cpp/test_sampling.cpp
         ../tests/cpp/test_variance_reduction.cpp
         ../tests/cpp/test_control_variates.cpp
+        ../tests/cpp/test_importance_sampling.cpp
         src/random.cpp
         src/estimators.cpp
         src/sampling.cpp
         src/variance_reduction.cpp
         src/control_variates.cpp
+        src/importance_sampling.cpp
     )
 
     target_include_directories(cpp_tests PRIVATE include)
@@ -58,4 +61,5 @@ if(BUILD_TESTING)
 
     include(GoogleTest)
     gtest_discover_tests(cpp_tests)
+    
 endif()

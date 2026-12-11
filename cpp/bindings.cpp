@@ -6,6 +6,7 @@
 #include "montecarlo/sampling.hpp"
 #include "montecarlo/variance_reduction.hpp"
 #include "montecarlo/control_variates.hpp"
+#include "montecarlo/importance_sampling.hpp"
 
 namespace py = pybind11;
 
@@ -58,5 +59,14 @@ PYBIND11_MODULE(_core, module) {
         py::arg("known_control_mean"),
         py::arg("beta"),
         "Estimate a mean using the control variates method."
-);
+    );
+
+    module.def(
+        "estimate_importance_sampling",
+        &montecarlo::estimate_importance_sampling,
+        py::arg("values"),
+        py::arg("importance_weights"),
+        "Estimate an expectation using importance sampling weights."
+    );
+    
 }
