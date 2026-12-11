@@ -31,3 +31,6 @@ CMakeCache.txt
 .DS_Store
 Thumbs.db
 *.log
+
+# Windows metadata files
+*:Zone.Identifier

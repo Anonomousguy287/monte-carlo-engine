@@ -1,2 +1,34 @@
-// pybind11 bindings will be added after the first Python reference implementation works.
-// Keep Python/C++ boundary calls coarse-grained: pass batches of data, not one value per call.
+#include <pybind11/pybind11.h>
+#include <pybind11/stl.h>
+
+#include "montecarlo/estimators.hpp"
+#include "montecarlo/random.hpp"
+
+namespace py = pybind11;
+
+PYBIND11_MODULE(_core, module) {
+    module.doc() = "Native C++ functions for the Monte Carlo engine";
+
+    module.def(
+        "uniform_samples",
+        &montecarlo::uniform_samples,
+        py::arg("count"),
+        py::arg("seed") = 0,
+        "Generate count uniform random numbers between 0 and 1."
+    );
+
+    module.def(
+        "estimate_mean",
+        &montecarlo::estimate_mean,
+        py::arg("values"),
+        "Calculate the arithmetic mean of a sequence of values."
+    );
+
+    module.def(
+        "estimate_pi",
+        &montecarlo::estimate_pi,
+        py::arg("samples"),
+        py::arg("seed") = 0,
+        "Estimate pi using a Monte Carlo simulation."
+    );
+}

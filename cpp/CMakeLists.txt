@@ -1,8 +1,52 @@
+
 cmake_minimum_required(VERSION 3.18)
 project(montecarlo_cpp LANGUAGES CXX)
 
-# Add the pybind11 extension here once the first Python reference implementation
-# is tested. Keep the C++ build separate from the Python package configuration.
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+
+find_package(Python REQUIRED COMPONENTS Interpreter Development.Module)
+find_package(pybind11 CONFIG REQUIRED)
+
+pybind11_add_module(_core
+    bindings.cpp
+    src/random.cpp
+    src/estimators.cpp
+)
+
+target_include_directories(_core PRIVATE include)
+
+set(PYTHON_EXTENSION_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../src/montecarlo/_cpp")
+
+set_target_properties(_core PROPERTIES
+    LIBRARY_OUTPUT_DIRECTORY "${PYTHON_EXTENSION_DIR}"
+    RUNTIME_OUTPUT_DIRECTORY "${PYTHON_EXTENSION_DIR}"
+)
+
+foreach(CONFIG DEBUG RELEASE RELWITHDEBINFO MINSIZEREL)
+    set_target_properties(_core PROPERTIES
+        LIBRARY_OUTPUT_DIRECTORY_${CONFIG} "${PYTHON_EXTENSION_DIR}"
+        RUNTIME_OUTPUT_DIRECTORY_${CONFIG} "${PYTHON_EXTENSION_DIR}"
+    )
+endforeach()
+
+include(CTest)
+
+if(BUILD_TESTING)
+    find_package(GTest CONFIG REQUIRED)
+
+    add_executable(cpp_tests
+        ../tests/cpp/test_random.cpp
+        ../tests/cpp/test_estimators.cpp
+        src/random.cpp
+        src/estimators.cpp
+    )
+
+    target_include_directories(cpp_tests PRIVATE include)
+
+    target_link_libraries(cpp_tests PRIVATE GTest::gtest_main)
+
+    include(GoogleTest)
+    gtest_discover_tests(cpp_tests)
+endif()
