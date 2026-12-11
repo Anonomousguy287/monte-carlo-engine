@@ -18,6 +18,7 @@ pybind11_add_module(_core
     src/control_variates.cpp
     src/importance_sampling.cpp
     src/statistics.cpp
+    src/importance_diagnostics.cpp
 )
 
 target_include_directories(_core PRIVATE include)
@@ -49,6 +50,7 @@ if(BUILD_TESTING)
         ../tests/cpp/test_control_variates.cpp
         ../tests/cpp/test_importance_sampling.cpp
         ../tests/cpp/test_statistics.cpp
+        ../tests/cpp/test_importance_diagnostics.cpp
         src/random.cpp
         src/estimators.cpp
         src/sampling.cpp
@@ -56,6 +58,7 @@ if(BUILD_TESTING)
         src/control_variates.cpp
         src/importance_sampling.cpp
         src/statistics.cpp
+        src/importance_diagnostics.cpp
     )
 
     target_include_directories(cpp_tests PRIVATE include)

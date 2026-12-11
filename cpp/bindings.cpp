@@ -8,6 +8,7 @@
 #include "montecarlo/control_variates.hpp"
 #include "montecarlo/importance_sampling.hpp"
 #include "montecarlo/statistics.hpp"
+#include "montecarlo/importance_diagnostics.hpp"
 
 namespace py = pybind11;
 
@@ -92,4 +93,24 @@ PYBIND11_MODULE(_core, module) {
         "Calculate a confidence interval using a supplied z-score."
     );
     
+    module.def(
+        "effective_sample_size",
+        &montecarlo::effective_sample_size,
+        py::arg("importance_weights"),
+        "Calculate the effective sample size of importance weights."
+    );
+
+    module.def(
+        "max_normalised_weight",
+        &montecarlo::max_normalised_weight,
+        py::arg("importance_weights"),
+        "Calculate the largest normalised importance weight."
+    );
+
+    module.def(
+        "normalised_importance_weights",
+        &montecarlo::normalised_importance_weights,
+        py::arg("importance_weights"),
+        "Return importance weights normalised to sum to one."
+    );
 }
