@@ -13,6 +13,7 @@ pybind11_add_module(_core
     bindings.cpp
     src/random.cpp
     src/estimators.cpp
+    src/sampling.cpp
 )
 
 target_include_directories(_core PRIVATE include)
@@ -39,8 +40,10 @@ if(BUILD_TESTING)
     add_executable(cpp_tests
         ../tests/cpp/test_random.cpp
         ../tests/cpp/test_estimators.cpp
+        ../tests/cpp/test_sampling.cpp
         src/random.cpp
         src/estimators.cpp
+        src/sampling.cpp
     )
 
     target_include_directories(cpp_tests PRIVATE include)
