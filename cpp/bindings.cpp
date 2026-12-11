@@ -3,6 +3,8 @@
 
 #include "montecarlo/estimators.hpp"
 #include "montecarlo/random.hpp"
+#include "montecarlo/sampling.hpp"
+#include "montecarlo/variance_reduction.hpp"
 
 namespace py = pybind11;
 
@@ -30,5 +32,20 @@ PYBIND11_MODULE(_core, module) {
         py::arg("samples"),
         py::arg("seed") = 0,
         "Estimate pi using a Monte Carlo simulation."
+    );
+
+    module.def(
+        "antithetic_samples",
+        &montecarlo::antithetic_samples,
+        py::arg("count"),
+        py::arg("seed") = 0,
+        "Generate uniform antithetic sample pairs."
+    );
+
+    module.def(
+        "estimate_mean_antithetic",
+        &montecarlo::estimate_mean_antithetic,
+        py::arg("values"),
+        "Estimate the mean from paired antithetic observations."
     );
 }

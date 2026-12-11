@@ -14,6 +14,7 @@ pybind11_add_module(_core
     src/random.cpp
     src/estimators.cpp
     src/sampling.cpp
+    src/variance_reduction.cpp
 )
 
 target_include_directories(_core PRIVATE include)
@@ -41,9 +42,11 @@ if(BUILD_TESTING)
         ../tests/cpp/test_random.cpp
         ../tests/cpp/test_estimators.cpp
         ../tests/cpp/test_sampling.cpp
+        ../tests/cpp/test_variance_reduction.cpp
         src/random.cpp
         src/estimators.cpp
         src/sampling.cpp
+        src/variance_reduction.cpp
     )
 
     target_include_directories(cpp_tests PRIVATE include)
