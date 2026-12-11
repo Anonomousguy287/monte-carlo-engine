@@ -9,6 +9,8 @@
 #include "montecarlo/importance_sampling.hpp"
 #include "montecarlo/statistics.hpp"
 #include "montecarlo/importance_diagnostics.hpp"
+#include "montecarlo/distributions.hpp"
+#include "montecarlo/numerical_utils.hpp"
 
 namespace py = pybind11;
 
@@ -113,4 +115,53 @@ PYBIND11_MODULE(_core, module) {
         py::arg("importance_weights"),
         "Return importance weights normalised to sum to one."
     );
+
+    py::class_<montecarlo::DistributionMoments>(module, "DistributionMoments")
+    .def_readonly("mean", &montecarlo::DistributionMoments::mean)
+    .def_readonly("variance", &montecarlo::DistributionMoments::variance)
+    .def_readonly("skewness", &montecarlo::DistributionMoments::skewness)
+    .def_readonly("excess_kurtosis", &montecarlo::DistributionMoments::excess_kurtosis);
+
+    module.def("uniform_pdf", &montecarlo::uniform_pdf);
+    module.def("uniform_cdf", &montecarlo::uniform_cdf);
+    module.def("uniform_moments", &montecarlo::uniform_moments);
+
+    module.def("normal_pdf", &montecarlo::normal_pdf);
+    module.def("normal_cdf", &montecarlo::normal_cdf);
+    module.def("normal_moments", &montecarlo::normal_moments);
+
+    module.def("exponential_pdf", &montecarlo::exponential_pdf);
+    module.def("exponential_cdf", &montecarlo::exponential_cdf);
+    module.def("exponential_moments", &montecarlo::exponential_moments);
+
+    module.def("gamma_pdf", &montecarlo::gamma_pdf);
+    module.def("gamma_cdf", &montecarlo::gamma_cdf);
+    module.def("gamma_moments", &montecarlo::gamma_moments);
+
+    module.def("beta_pdf", &montecarlo::beta_pdf);
+    module.def("beta_cdf", &montecarlo::beta_cdf);
+    module.def("beta_moments", &montecarlo::beta_moments);
+
+    module.def("lognormal_pdf", &montecarlo::lognormal_pdf);
+    module.def("lognormal_cdf", &montecarlo::lognormal_cdf);
+    module.def("lognormal_moments", &montecarlo::lognormal_moments);
+
+    module.def("weibull_pdf", &montecarlo::weibull_pdf);
+    module.def("weibull_cdf", &montecarlo::weibull_cdf);
+    module.def("weibull_moments", &montecarlo::weibull_moments);
+
+    module.def("chi_squared_pdf", &montecarlo::chi_squared_pdf);
+    module.def("chi_squared_cdf", &montecarlo::chi_squared_cdf);
+    module.def("chi_squared_moments", &montecarlo::chi_squared_moments);
+
+    module.def("student_t_pdf", &montecarlo::student_t_pdf);
+    module.def("student_t_cdf", &montecarlo::student_t_cdf);
+    module.def("student_t_moments", &montecarlo::student_t_moments);
+
+    module.def("binomial_pmf", &montecarlo::binomial_pmf);
+    module.def("poisson_pmf", &montecarlo::poisson_pmf);
+
+    module.def("all_finite", &montecarlo::all_finite);
+    module.def("compensated_sum", &montecarlo::compensated_sum);
+    module.def("compensated_mean", &montecarlo::compensated_mean);
 }
