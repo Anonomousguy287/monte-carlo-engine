@@ -7,6 +7,7 @@
 #include "montecarlo/variance_reduction.hpp"
 #include "montecarlo/control_variates.hpp"
 #include "montecarlo/importance_sampling.hpp"
+#include "montecarlo/statistics.hpp"
 
 namespace py = pybind11;
 
@@ -67,6 +68,28 @@ PYBIND11_MODULE(_core, module) {
         py::arg("values"),
         py::arg("importance_weights"),
         "Estimate an expectation using importance sampling weights."
+    );
+
+    module.def(
+        "sample_variance",
+        &montecarlo::sample_variance,
+        py::arg("values"),
+        "Calculate the sample variance using Welford's algorithm."
+    );
+
+    module.def(
+        "standard_error",
+        &montecarlo::standard_error,
+        py::arg("values"),
+        "Calculate the standard error of the sample mean."
+    );
+
+    module.def(
+        "confidence_interval",
+        &montecarlo::confidence_interval,
+        py::arg("values"),
+        py::arg("z_score"),
+        "Calculate a confidence interval using a supplied z-score."
     );
     
 }
