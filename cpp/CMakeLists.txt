@@ -21,6 +21,7 @@ pybind11_add_module(_core
     src/importance_diagnostics.cpp
     src/distributions.cpp
     src/numerical_utils.cpp
+    src/convergence.cpp
 )
 
 target_include_directories(_core PRIVATE include)
@@ -55,6 +56,7 @@ if(BUILD_TESTING)
         ../tests/cpp/test_importance_diagnostics.cpp
         ../tests/cpp/test_distributions.cpp
         ../tests/cpp/test_numerical_utils.cpp
+        ../tests/cpp/test_convergence.cpp
         src/random.cpp
         src/estimators.cpp
         src/sampling.cpp
@@ -65,6 +67,7 @@ if(BUILD_TESTING)
         src/importance_diagnostics.cpp
         src/distributions.cpp
         src/numerical_utils.cpp
+        src/convergence.cpp
     )
 
     target_include_directories(cpp_tests PRIVATE include)

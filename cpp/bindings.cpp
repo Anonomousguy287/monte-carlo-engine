@@ -11,6 +11,7 @@
 #include "montecarlo/importance_diagnostics.hpp"
 #include "montecarlo/distributions.hpp"
 #include "montecarlo/numerical_utils.hpp"
+#include "montecarlo/convergence.hpp"
 
 namespace py = pybind11;
 
@@ -164,4 +165,26 @@ PYBIND11_MODULE(_core, module) {
     module.def("all_finite", &montecarlo::all_finite);
     module.def("compensated_sum", &montecarlo::compensated_sum);
     module.def("compensated_mean", &montecarlo::compensated_mean);
+
+    py::class_<montecarlo::ConvergencePoint>(module, "ConvergencePoint")
+    .def_readonly("sample_size", &montecarlo::ConvergencePoint::sample_size)
+    .def_readonly("estimate", &montecarlo::ConvergencePoint::estimate)
+    .def_readonly("standard_error", &montecarlo::ConvergencePoint::standard_error)
+    .def_readonly("confidence_lower", &montecarlo::ConvergencePoint::confidence_lower)
+    .def_readonly("confidence_upper", &montecarlo::ConvergencePoint::confidence_upper);
+
+    module.def(
+        "convergence_history",
+        &montecarlo::convergence_history,
+        py::arg("values"),
+        py::arg("checkpoints"),
+        py::arg("z_score")
+    );
+
+    module.def(
+        "estimate_convergence_rate",
+        &montecarlo::estimate_convergence_rate,
+        py::arg("sample_sizes"),
+        py::arg("errors")
+    );
 }
