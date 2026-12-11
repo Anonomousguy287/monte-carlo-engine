@@ -5,6 +5,7 @@
 #include "montecarlo/random.hpp"
 #include "montecarlo/sampling.hpp"
 #include "montecarlo/variance_reduction.hpp"
+#include "montecarlo/control_variates.hpp"
 
 namespace py = pybind11;
 
@@ -48,4 +49,14 @@ PYBIND11_MODULE(_core, module) {
         py::arg("values"),
         "Estimate the mean from paired antithetic observations."
     );
+
+    module.def(
+        "estimate_control_variate",
+        &montecarlo::estimate_control_variate,
+        py::arg("values"),
+        py::arg("control_values"),
+        py::arg("known_control_mean"),
+        py::arg("beta"),
+        "Estimate a mean using the control variates method."
+);
 }
