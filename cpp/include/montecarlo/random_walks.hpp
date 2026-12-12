@@ -42,6 +42,7 @@ struct RandomWalkOptions {
 struct BrownianOptions {
     double initial_value = 0.0;
     double duration = 1.0;
+    double volatility = 1.0;
 };
 
 struct GeometricBrownianOptions {
