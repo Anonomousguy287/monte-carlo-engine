@@ -77,3 +77,36 @@ TEST(DistributionValidation, RejectsInvalidParameters) {
     EXPECT_THROW(binomial_pmf(1, 2, 1.5), std::invalid_argument);
     EXPECT_THROW(poisson_pmf(1, -1.0), std::invalid_argument);
 }
+
+TEST(DiscreteDistributions, CdfsAndMoments) {
+    EXPECT_NEAR(binomial_cdf(2, 4, 0.5), 0.6875, 1e-12);
+    const auto binomial = binomial_moments(10, 0.25);
+    EXPECT_DOUBLE_EQ(binomial.mean, 2.5);
+    EXPECT_DOUBLE_EQ(binomial.variance, 1.875);
+
+    EXPECT_NEAR(poisson_cdf(0, 2.0), std::exp(-2.0), 1e-12);
+    const auto poisson = poisson_moments(2.0);
+    EXPECT_DOUBLE_EQ(poisson.mean, 2.0);
+    EXPECT_DOUBLE_EQ(poisson.variance, 2.0);
+}
+
+TEST(DistributionBoundaries, HandlesSupportBoundaries) {
+    EXPECT_DOUBLE_EQ(uniform_cdf(-1.0, 0.0, 1.0), 0.0);
+    EXPECT_DOUBLE_EQ(uniform_cdf(1.0, 0.0, 1.0), 1.0);
+    EXPECT_DOUBLE_EQ(exponential_pdf(-1.0, 2.0), 0.0);
+    EXPECT_DOUBLE_EQ(gamma_cdf(-1.0, 2.0, 1.0), 0.0);
+    EXPECT_DOUBLE_EQ(beta_cdf(0.0, 2.0, 3.0), 0.0);
+    EXPECT_DOUBLE_EQ(beta_cdf(1.0, 2.0, 3.0), 1.0);
+    EXPECT_DOUBLE_EQ(binomial_cdf(4, 4, 0.5), 1.0);
+    EXPECT_DOUBLE_EQ(poisson_cdf(10, 0.0), 1.0);
+}
+
+TEST(DiscreteDistributions, DegenerateParameterMoments) {
+    const auto binomial = binomial_moments(10, 0.0);
+    EXPECT_DOUBLE_EQ(binomial.mean, 0.0);
+    EXPECT_DOUBLE_EQ(binomial.variance, 0.0);
+    EXPECT_TRUE(std::isnan(binomial.skewness));
+    const auto poisson = poisson_moments(0.0);
+    EXPECT_DOUBLE_EQ(poisson.mean, 0.0);
+    EXPECT_DOUBLE_EQ(poisson.variance, 0.0);
+}

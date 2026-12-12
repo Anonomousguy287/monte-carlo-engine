@@ -45,7 +45,13 @@ double student_t_pdf(double x, double degrees_of_freedom);
 double student_t_cdf(double x, double degrees_of_freedom);
 DistributionMoments student_t_moments(double degrees_of_freedom);
 
+// Discrete distributions: CDFs return P(X <= value).
 double binomial_pmf(unsigned int successes, unsigned int trials, double probability);
-double poisson_pmf(unsigned int events, double rate);
+double binomial_cdf(unsigned int successes, unsigned int trials, double probability);
+DistributionMoments binomial_moments(unsigned int trials, double probability);
 
-}
+double poisson_pmf(unsigned int events, double rate);
+double poisson_cdf(unsigned int events, double rate);
+DistributionMoments poisson_moments(double rate);
+
+} // namespace montecarlo

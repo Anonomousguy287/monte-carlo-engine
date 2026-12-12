@@ -1,5 +1,6 @@
 #include "montecarlo/distributions.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <stdexcept>
@@ -47,19 +48,27 @@ double regularized_gamma_p(double a, double x) {
         double term = 1.0 / a;
         double sum = term;
         double ap = a;
+        bool converged = false;
         for (int i = 0; i < max_iterations; ++i) {
             ap += 1.0;
             term *= x / ap;
             sum += term;
-            if (std::abs(term) <= std::abs(sum) * epsilon) break;
+            if (std::abs(term) <= std::abs(sum) * epsilon) {
+                converged = true;
+                break;
+            }
         }
-        return sum * std::exp(-x + a * std::log(x) - std::lgamma(a));
+        if (!converged) {
+            throw std::runtime_error("Gamma CDF series failed to converge");
+        }
+        return std::clamp(sum * std::exp(-x + a * std::log(x) - std::lgamma(a)), 0.0, 1.0);
     }
 
     double b = x + 1.0 - a;
     double c = 1.0 / tiny;
     double d = 1.0 / b;
     double h = d;
+    bool converged = false;
     for (int i = 1; i <= max_iterations; ++i) {
         const double an = -static_cast<double>(i) * (static_cast<double>(i) - a);
         b += 2.0;
@@ -70,10 +79,16 @@ double regularized_gamma_p(double a, double x) {
         d = 1.0 / d;
         const double delta = d * c;
         h *= delta;
-        if (std::abs(delta - 1.0) < epsilon) break;
+        if (std::abs(delta - 1.0) < epsilon) {
+            converged = true;
+            break;
+        }
+    }
+    if (!converged) {
+        throw std::runtime_error("Gamma CDF continued fraction failed to converge");
     }
     const double q = std::exp(-x + a * std::log(x) - std::lgamma(a)) * h;
-    return 1.0 - q;
+    return std::clamp(1.0 - q, 0.0, 1.0);
 }
 
 double beta_continued_fraction(double a, double b, double x) {
@@ -85,6 +100,7 @@ double beta_continued_fraction(double a, double b, double x) {
     if (std::abs(d) < tiny) d = tiny;
     d = 1.0 / d;
     double h = d;
+    bool converged = false;
 
     for (int m = 1; m <= max_iterations; ++m) {
         const int m2 = 2 * m;
@@ -106,7 +122,13 @@ double beta_continued_fraction(double a, double b, double x) {
         d = 1.0 / d;
         const double delta = d * c;
         h *= delta;
-        if (std::abs(delta - 1.0) < epsilon) break;
+        if (std::abs(delta - 1.0) < epsilon) {
+            converged = true;
+            break;
+        }
+    }
+    if (!converged) {
+        throw std::runtime_error("Beta CDF continued fraction failed to converge");
     }
     return h;
 }
@@ -118,9 +140,9 @@ double regularized_beta(double a, double b, double x) {
                                   std::lgamma(b) + a * std::log(x) +
                                   b * std::log1p(-x));
     if (x < (a + 1.0) / (a + b + 2.0)) {
-        return front * beta_continued_fraction(a, b, x) / a;
+        return std::clamp(front * beta_continued_fraction(a, b, x) / a, 0.0, 1.0);
     }
-    return 1.0 - front * beta_continued_fraction(b, a, 1.0 - x) / b;
+    return std::clamp(1.0 - front * beta_continued_fraction(b, a, 1.0 - x) / b, 0.0, 1.0);
 }
 
 
@@ -143,7 +165,8 @@ double uniform_cdf(double x, double lower, double upper) {
 DistributionMoments uniform_moments(double lower, double upper) {
     require_interval(lower, upper);
     const double width = upper - lower;
-    return {(lower + upper) / 2.0, width * width / 12.0, 0.0, -6.0 / 5.0};
+    const double mean = lower / 2.0 + upper / 2.0;
+    return {mean, (width / std::sqrt(12.0)) * (width / std::sqrt(12.0)), 0.0, -6.0 / 5.0};
 }
 
 double normal_pdf(double x, double mean, double standard_deviation) {
@@ -363,6 +386,29 @@ DistributionMoments student_t_moments(double degrees_of_freedom) {
     return {mean, variance, skewness, kurtosis};
 }
 
+double binomial_cdf(unsigned int successes, unsigned int trials, double probability) {
+    require_probability(probability);
+    if (successes >= trials) return 1.0;
+    if (probability == 0.0) return 1.0;
+    if (probability == 1.0) return 0.0;
+    return regularized_beta(static_cast<double>(trials - successes),
+                            static_cast<double>(successes) + 1.0,
+                            1.0 - probability);
+}
+
+DistributionMoments binomial_moments(unsigned int trials, double probability) {
+    require_probability(probability);
+    const double n = static_cast<double>(trials);
+    const double q = 1.0 - probability;
+    const double variance = n * probability * q;
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double skewness = variance > 0.0
+        ? (1.0 - 2.0 * probability) / std::sqrt(variance) : nan;
+    const double excess_kurtosis = variance > 0.0
+        ? (1.0 - 6.0 * probability * q) / variance : nan;
+    return {n * probability, variance, skewness, excess_kurtosis};
+}
+
 double binomial_pmf(unsigned int successes, unsigned int trials, double probability) {
     require_probability(probability);
     if (successes > trials) return 0.0;
@@ -372,6 +418,24 @@ double binomial_pmf(unsigned int successes, unsigned int trials, double probabil
         std::lgamma(successes + 1.0) - std::lgamma(trials - successes + 1.0);
     return std::exp(log_coefficient + successes * std::log(probability) +
         (trials - successes) * std::log1p(-probability));
+}
+
+double poisson_cdf(unsigned int events, double rate) {
+    require_finite(rate, "rate");
+    if (rate < 0.0) throw std::invalid_argument("rate must be non-negative");
+    if (rate == 0.0) return 1.0;
+    return std::clamp(1.0 - regularized_gamma_p(
+        static_cast<double>(events) + 1.0, rate), 0.0, 1.0);
+}
+
+DistributionMoments poisson_moments(double rate) {
+    require_finite(rate, "rate");
+    if (rate < 0.0) throw std::invalid_argument("rate must be non-negative");
+    if (rate == 0.0) {
+        return {0.0, 0.0, std::numeric_limits<double>::quiet_NaN(),
+                std::numeric_limits<double>::quiet_NaN()};
+    }
+    return {rate, rate, 1.0 / std::sqrt(rate), 1.0 / rate};
 }
 
 double poisson_pmf(unsigned int events, double rate) {
