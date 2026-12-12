@@ -380,4 +380,63 @@ TEST(ParallelEstimatorTests, RejectsZeroPiSamples) {
     EXPECT_THROW(montecarlo::parallel_estimate_pi(0, 123), std::invalid_argument);
 }
 
+TEST(ParallelRngTests, HandlesZeroUniformSamples) {
+    const auto values = montecarlo::parallel_uniform_samples(
+        0,
+        123
+    );
+
+    EXPECT_TRUE(values.empty());
+}
+
+TEST(ParallelRngTests, HandlesZeroNormalSamples) {
+    const auto values = montecarlo::parallel_normal_samples(
+        0,
+        2.0,
+        1.0,
+        123
+    );
+
+    EXPECT_TRUE(values.empty());
+}
+
+TEST(ParallelRngTests, ZeroStandardDeviationProducesConstantSamples) {
+    const auto values = montecarlo::parallel_normal_samples(
+        100,
+        5.0,
+        0.0,
+        123
+    );
+
+    ASSERT_EQ(values.size(), 100U);
+
+    for (double value : values) {
+        EXPECT_DOUBLE_EQ(value, 5.0);
+    }
+}
+
+TEST(ParallelRngTests, ResultsDoNotDependOnWorkerScheduling) {
+    ParallelOptions single_thread;
+    single_thread.thread_count = 1;
+    single_thread.chunk_size = 25;
+
+    ParallelOptions multiple_threads;
+    multiple_threads.thread_count = 4;
+    multiple_threads.chunk_size = 25;
+
+    const auto first = montecarlo::parallel_uniform_samples(
+        1000,
+        98765,
+        single_thread
+    );
+
+    const auto second = montecarlo::parallel_uniform_samples(
+        1000,
+        98765,
+        multiple_threads
+    );
+
+    EXPECT_EQ(first, second);
+}
+
 } // namespace
