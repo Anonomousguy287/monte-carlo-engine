@@ -22,6 +22,8 @@ pybind11_add_module(_core
     src/distributions.cpp
     src/numerical_utils.cpp
     src/convergence.cpp
+    src/parallel.cpp
+    src/random_walks.cpp
 )
 
 target_include_directories(_core PRIVATE include)
@@ -57,6 +59,8 @@ if(BUILD_TESTING)
         ../tests/cpp/test_distributions.cpp
         ../tests/cpp/test_numerical_utils.cpp
         ../tests/cpp/test_convergence.cpp
+        ../tests/cpp/test_parallel.cpp
+        ../tests/cpp/test_random_walks.cpp
         src/random.cpp
         src/estimators.cpp
         src/sampling.cpp
@@ -68,6 +72,8 @@ if(BUILD_TESTING)
         src/distributions.cpp
         src/numerical_utils.cpp
         src/convergence.cpp
+        src/parallel.cpp
+        src/random_walks.cpp
     )
 
     target_include_directories(cpp_tests PRIVATE include)
