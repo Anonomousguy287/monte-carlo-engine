@@ -73,7 +73,21 @@ double RandomNumberGenerator::uniform(
 ) {
     validate_uniform_bounds(lower, upper);
 
-    std::uniform_real_distribution<double> distribution(lower, upper);
+    if (lower == upper) {
+        return lower;
+    }
+
+    if (!std::isfinite(upper - lower)) {
+        throw std::invalid_argument(
+            "Uniform distribution range must be finite."
+        );
+    }
+
+    std::uniform_real_distribution<double> distribution(
+        lower,
+        upper
+    );
+
     return distribution(generator_);
 }
 
@@ -170,6 +184,8 @@ std::vector<std::size_t> RandomNumberGenerator::permutation(
 
 std::string RandomNumberGenerator::save_state() const {
     std::ostringstream stream;
+
+    stream << seed_ << '\n';
     stream << generator_;
 
     if (!stream) {
@@ -185,9 +201,11 @@ void RandomNumberGenerator::restore_state(
     const std::string& state
 ) {
     std::istringstream stream(state);
+
+    std::uint64_t restored_seed;
     std::mt19937_64 restored_generator;
 
-    if (!(stream >> restored_generator)) {
+    if (!(stream >> restored_seed >> restored_generator)) {
         throw std::invalid_argument(
             "Invalid random-number generator state."
         );
@@ -201,6 +219,7 @@ void RandomNumberGenerator::restore_state(
         );
     }
 
+    seed_ = restored_seed;
     generator_ = restored_generator;
 }
 

@@ -4,10 +4,14 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
+#include <random>
 #include <set>
 #include <stdexcept>
+#include <string>
 #include <vector>
+#include <limits>
 
 using namespace montecarlo;
 
@@ -59,7 +63,25 @@ TEST(RandomNumberGenerator, UniformRejectsInvalidBounds) {
     RandomNumberGenerator generator(42);
 
     EXPECT_THROW(generator.uniform(5.0, 1.0), std::invalid_argument);
-    EXPECT_THROW(generator.uniform(0.0, 1.0e309), std::invalid_argument);
+    EXPECT_THROW(
+        generator.uniform(0.0, std::numeric_limits<double>::infinity()),
+        std::invalid_argument
+    );
+}
+
+TEST(RandomNumberGenerator, UniformSupportsEqualBounds) {
+    RandomNumberGenerator generator(42);
+
+    EXPECT_DOUBLE_EQ(generator.uniform(5.0, 5.0), 5.0);
+}
+
+TEST(RandomNumberGenerator, UniformRejectsOverflowingRange) {
+    RandomNumberGenerator generator(42);
+
+    EXPECT_THROW(
+        generator.uniform(-std::numeric_limits<double>::infinity(), std::numeric_limits<double>::infinity()),
+        std::invalid_argument
+    );
 }
 
 TEST(RandomNumberGenerator, UniformIntegerUsesInclusiveBounds) {
@@ -170,6 +192,12 @@ TEST(RandomNumberGenerator, PermutationIsReproducible) {
     EXPECT_EQ(first.permutation(100), second.permutation(100));
 }
 
+TEST(RandomNumberGenerator, PermutationSupportsEmptyInput) {
+    RandomNumberGenerator generator(42);
+
+    EXPECT_TRUE(generator.permutation(0).empty());
+}
+
 TEST(RandomNumberGenerator, ShuffleIsReproducible) {
     RandomNumberGenerator first(42);
     RandomNumberGenerator second(42);
@@ -216,11 +244,33 @@ TEST(RandomNumberGenerator, StateCanBeSavedAndRestored) {
     EXPECT_EQ(actual, expected);
 }
 
+TEST(RandomNumberGenerator, RestoringStateRestoresSeed) {
+    RandomNumberGenerator first(42);
+    RandomNumberGenerator second(99);
+
+    const std::string state = first.save_state();
+
+    second.restore_state(state);
+
+    EXPECT_EQ(second.seed(), 42);
+}
+
 TEST(RandomNumberGenerator, InvalidStateIsRejected) {
     RandomNumberGenerator generator(42);
 
     EXPECT_THROW(
         generator.restore_state("invalid state"),
+        std::invalid_argument
+    );
+}
+
+TEST(RandomNumberGenerator, StateRejectsTrailingData) {
+    RandomNumberGenerator generator(42);
+
+    const std::string state = generator.save_state();
+
+    EXPECT_THROW(
+        generator.restore_state(state + " unexpected"),
         std::invalid_argument
     );
 }
@@ -236,6 +286,16 @@ TEST(RandomNumberGenerator, ReseedingRestoresInitialSequence) {
     generator.reseed(42);
 
     EXPECT_EQ(generator.uniform_samples(100), expected);
+}
+
+TEST(RandomNumberGenerator, SupportsStandardLibraryDistributions) {
+    RandomNumberGenerator generator(42);
+
+    std::normal_distribution<double> distribution(0.0, 1.0);
+
+    const double value = distribution(generator);
+
+    EXPECT_TRUE(std::isfinite(value));
 }
 
 TEST(RandomStreamManager, SameMasterSeedProducesSameStreamSeeds) {
@@ -276,6 +336,21 @@ TEST(RandomStreamManager, CreateStreamsReturnsRequestedCount) {
     const auto streams = manager.create_streams(8);
 
     EXPECT_EQ(streams.size(), 8);
+}
+
+TEST(RandomStreamManager, CreateStreamsMatchesIndividualStreams) {
+    RandomStreamManager manager(1234);
+
+    auto streams = manager.create_streams(5);
+
+    for (std::size_t i = 0; i < streams.size(); ++i) {
+        auto individual_stream = manager.create_stream(i);
+
+        EXPECT_EQ(
+            streams[i].uniform_samples(100),
+            individual_stream.uniform_samples(100)
+        );
+    }
 }
 
 TEST(RandomNumberGenerator, OriginalFreeFunctionRemainsCompatible) {

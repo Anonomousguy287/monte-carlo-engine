@@ -12,11 +12,25 @@ namespace montecarlo {
 
 class RandomNumberGenerator {
 public:
+    using result_type = std::mt19937_64::result_type;
+
     explicit RandomNumberGenerator(std::uint64_t seed);
 
     std::uint64_t seed() const noexcept;
-
     void reseed(std::uint64_t seed);
+
+    // Uniform Random Bit Generator interface.
+    static constexpr result_type min() noexcept {
+        return std::mt19937_64::min();
+    }
+
+    static constexpr result_type max() noexcept {
+        return std::mt19937_64::max();
+    }
+
+    result_type operator()() {
+        return generator_();
+    }
 
     double uniform();
     double uniform(double lower, double upper);
@@ -47,7 +61,6 @@ public:
     }
 
     std::string save_state() const;
-
     void restore_state(const std::string& state);
 
 private:
@@ -65,7 +78,6 @@ public:
     explicit RandomStreamManager(std::uint64_t master_seed);
 
     std::uint64_t master_seed() const noexcept;
-
     std::uint64_t seed_for(std::uint64_t stream_id) const noexcept;
 
     RandomNumberGenerator create_stream(
