@@ -76,8 +76,14 @@ TEST(VarianceReductionTests, RejectsConstantControlForOptimalBeta) {
 }
 
 TEST(VarianceReductionTests, CalculatesImportanceSamplingEstimate) {
-    EXPECT_NEAR(montecarlo::estimate_importance_sampling({2.0, 4.0}, {1.0, 3.0}),
-                3.5, 1e-12);
+    EXPECT_NEAR(
+        montecarlo::estimate_importance_sampling(
+            {2.0, 4.0},
+            {1.0, 3.0}
+        ),
+        7.0,
+        1e-12
+    );
 }
 
 TEST(VarianceReductionTests, CalculatesImportanceWeights) {

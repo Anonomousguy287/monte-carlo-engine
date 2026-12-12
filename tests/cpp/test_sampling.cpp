@@ -344,7 +344,7 @@ TEST(SamplingTests, RejectionSamplingReturnsSamplesInInterval) {
         100,
         0.0,
         1.0,
-        1.0,
+        2.0,
         [](double x) {
             return 2.0 * x;
         },
