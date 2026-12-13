@@ -8,6 +8,9 @@ from montecarlo.simulation.random_walks import (
     discrete_random_walk,
     brownian_motion,
     geometric_brownian_motion,
+    particle_transport,
+    euler_maruyama,
+    diffusion_process,
 )
 
 
@@ -89,7 +92,7 @@ def test_discrete_random_walk_rejects_invalid_probability(probability):
     [(float("nan"), -1.0), (1.0, float("inf"))],
 )
 def test_discrete_random_walk_rejects_non_finite_step_sizes(up_step, down_step):
-    with pytest.raises(ValueError, match="up_step and down_step"):
+    with pytest.raises(ValueError, match="must be finite"):
         discrete_random_walk(5, up_step=up_step, down_step=down_step)
 
 
@@ -211,3 +214,94 @@ def test_gbm_rejects_invalid_time_horizon(horizon):
         geometric_brownian_motion(
             100.0, 0.05, 0.2, 5, time_horizon=horizon
         )
+
+def test_discrete_random_walk_supports_initial_position():
+    path = discrete_random_walk(
+        5,
+        initial_position=10.0,
+        rng=np.random.default_rng(1),
+    )
+    assert path[0] == 10.0
+
+
+def test_random_walks_reject_non_integer_steps():
+    for function, args in [
+        (time_grid, (2.5,)),
+        (discrete_random_walk, (2.5,)),
+        (brownian_motion, (2.5,)),
+        (geometric_brownian_motion, (100.0, 0.05, 0.2, 2.5)),
+    ]:
+        with pytest.raises((TypeError, ValueError)):
+            function(*args)
+
+
+def test_random_walk_rejects_invalid_rng():
+    with pytest.raises(TypeError, match="rng"):
+        discrete_random_walk(5, rng="invalid")
+
+
+def test_euler_maruyama_deterministic_drift():
+    path = euler_maruyama(
+        drift=lambda x, t: 2.0,
+        diffusion=lambda x, t: 0.0,
+        initial_value=1.0,
+        steps=10,
+        time_horizon=1.0,
+        rng=np.random.default_rng(42),
+    )
+    np.testing.assert_allclose(path, np.linspace(1.0, 3.0, 11))
+
+
+def test_euler_maruyama_zero_drift_and_diffusion():
+    path = euler_maruyama(
+        drift=lambda x, t: 0.0,
+        diffusion=lambda x, t: 0.0,
+        initial_value=5.0,
+        steps=10,
+        rng=np.random.default_rng(42),
+    )
+    np.testing.assert_array_equal(path, np.full(11, 5.0))
+
+
+def test_diffusion_process_matches_euler_maruyama():
+    first = diffusion_process(
+        1.0, lambda x, t: 0.1, lambda x, t: 0.2,
+        20, rng=np.random.default_rng(42),
+    )
+    second = euler_maruyama(
+        lambda x, t: 0.1, lambda x, t: 0.2,
+        1.0, 20, rng=np.random.default_rng(42),
+    )
+    np.testing.assert_array_equal(first, second)
+
+
+def test_particle_transport_shape_and_initial_positions():
+    initial = np.array([0.0, 1.0, 2.0])
+    paths = particle_transport(
+        initial,
+        drift=0.5,
+        diffusion=0.1,
+        steps=20,
+        rng=np.random.default_rng(42),
+    )
+    assert paths.shape == (21, 3)
+    np.testing.assert_array_equal(paths[0], initial)
+
+
+def test_particle_transport_zero_diffusion_is_deterministic():
+    paths = particle_transport(
+        np.array([0.0, 1.0]),
+        drift=2.0,
+        diffusion=0.0,
+        steps=4,
+        time_horizon=2.0,
+        rng=np.random.default_rng(42),
+    )
+    expected = np.array([
+        [0.0, 1.0],
+        [1.0, 2.0],
+        [2.0, 3.0],
+        [3.0, 4.0],
+        [4.0, 5.0],
+    ])
+    np.testing.assert_allclose(paths, expected)
