@@ -119,20 +119,65 @@ def _numerical_gradient(
     x: Array,
     step: float = 1e-6,
 ) -> Array:
-    """Calculate a central finite-difference gradient."""
+    """Calculate a numerically stable finite-difference gradient."""
 
-    gradient = np.zeros_like(x, dtype=float)
+    point = _validate_initial_point(x)
 
-    for i in range(len(x)):
-        forward = x.copy()
-        backward = x.copy()
+    if not np.isfinite(step) or step <= 0:
+        raise ValueError("step must be positive and finite.")
 
-        forward[i] += step
-        backward[i] -= step
+    def evaluate(candidate: Array) -> float:
+        value = np.asarray(function(candidate.copy()))
 
-        gradient[i] = (
-            function(forward) - function(backward)
-        ) / (2.0 * step)
+        if value.ndim != 0 or np.iscomplexobj(value):
+            raise ValueError("Objective must return a real scalar.")
+
+        result = float(value)
+
+        return result if np.isfinite(result) else float("inf")
+
+    base_value = evaluate(point)
+
+    if not np.isfinite(base_value):
+        raise ValueError("Objective must be finite at the gradient evaluation point.")
+
+    gradient = np.zeros_like(point)
+
+    for i in range(len(point)):
+        local_step = step * max(1.0, abs(point[i]))
+
+        forward = point.copy()
+        backward = point.copy()
+
+        forward[i] += local_step
+        backward[i] -= local_step
+
+        forward_value = evaluate(forward)
+        backward_value = evaluate(backward)
+
+        if np.isfinite(forward_value) and np.isfinite(backward_value):
+            gradient[i] = (
+                forward_value - backward_value
+            ) / (2.0 * local_step)
+
+        elif np.isfinite(forward_value):
+            gradient[i] = (
+                forward_value - base_value
+            ) / local_step
+
+        elif np.isfinite(backward_value):
+            gradient[i] = (
+                base_value - backward_value
+            ) / local_step
+
+        else:
+            raise ValueError(
+                f"Unable to calculate gradient component {i}: "
+                "both finite-difference evaluations are non-finite."
+            )
+
+    if not np.all(np.isfinite(gradient)):
+        raise ValueError("Numerical gradient contains non-finite values.")
 
     return gradient
 
@@ -144,37 +189,65 @@ def _numerical_hessian(
 ) -> Array:
     """Calculate a central finite-difference Hessian."""
 
-    dimension = len(x)
+    point = _validate_initial_point(x)
+
+    if not np.isfinite(step) or step <= 0:
+        raise ValueError("step must be positive and finite.")
+
+    dimension = len(point)
     hessian = np.zeros((dimension, dimension), dtype=float)
+
+    def evaluate(candidate: Array) -> float:
+        value = np.asarray(function(candidate.copy()))
+
+        if value.ndim != 0 or np.iscomplexobj(value):
+            raise ValueError("Objective must return a real scalar.")
+
+        result = float(value)
+
+        if not np.isfinite(result):
+            raise ValueError(
+                "Hessian evaluation encountered a non-finite objective value."
+            )
+
+        return result
 
     for i in range(dimension):
         for j in range(dimension):
 
-            x_pp = x.copy()
-            x_pm = x.copy()
-            x_mp = x.copy()
-            x_mm = x.copy()
+            hi = step * max(1.0, abs(point[i]))
+            hj = step * max(1.0, abs(point[j]))
 
-            x_pp[i] += step
-            x_pp[j] += step
+            x_pp = point.copy()
+            x_pm = point.copy()
+            x_mp = point.copy()
+            x_mm = point.copy()
 
-            x_pm[i] += step
-            x_pm[j] -= step
+            x_pp[i] += hi
+            x_pp[j] += hj
 
-            x_mp[i] -= step
-            x_mp[j] += step
+            x_pm[i] += hi
+            x_pm[j] -= hj
 
-            x_mm[i] -= step
-            x_mm[j] -= step
+            x_mp[i] -= hi
+            x_mp[j] += hj
+
+            x_mm[i] -= hi
+            x_mm[j] -= hj
 
             hessian[i, j] = (
-                function(x_pp)
-                - function(x_pm)
-                - function(x_mp)
-                + function(x_mm)
-            ) / (4.0 * step**2)
+                evaluate(x_pp)
+                - evaluate(x_pm)
+                - evaluate(x_mp)
+                + evaluate(x_mm)
+            ) / (4.0 * hi * hj)
 
-    return (hessian + hessian.T) / 2.0
+    hessian = (hessian + hessian.T) / 2.0
+
+    if not np.all(np.isfinite(hessian)):
+        raise ValueError("Numerical Hessian contains non-finite values.")
+
+    return hessian
 
 
 def _constraint_jacobian(
@@ -222,6 +295,32 @@ def _project_bounds(
     """Project a point onto box constraints."""
 
     return np.clip(x, lower, upper)
+
+
+def _apply_projection(
+    projection: ProjectionFunction,
+    x: Array,
+) -> Array:
+    """Apply a custom projection and validate its output."""
+
+    raw = np.asarray(projection(x.copy()))
+
+    if np.iscomplexobj(raw):
+        raise ValueError("Projection must return real values.")
+
+    projected = np.asarray(raw, dtype=float)
+
+    if projected.shape != x.shape:
+        raise ValueError(
+            "Projection must return an array matching the input shape."
+        )
+
+    if not np.all(np.isfinite(projected)):
+        raise ValueError(
+            "Projection must return finite values."
+        )
+
+    return projected.copy()
 
 
 def _constraint_violation(
@@ -273,6 +372,7 @@ def _penalised_objective(
     return penalised
 
 
+
 def _gradient_descent(
     objective: ObjectiveFunction,
     x0: Array,
@@ -280,29 +380,32 @@ def _gradient_descent(
     bounds: tuple[Array, Array] | None = None,
     projection: ProjectionFunction | None = None,
 ) -> tuple[Array, float, list[float], bool, int]:
-    """
-    Basic gradient descent with backtracking.
+    """Basic gradient descent with backtracking."""
 
-    This helper is used by several constrained algorithms.
-    """
-
-    x = x0.copy()
+    x = _validate_initial_point(x0)
 
     if bounds is not None:
         lower, upper = bounds
         x = _project_bounds(x, lower, upper)
 
     if projection is not None:
-        x = np.asarray(projection(x), dtype=float)
+        x = _apply_projection(projection, x)
 
-    value = float(objective(x))
+    value = float(objective(x.copy()))
+
+    if not np.isfinite(value):
+        raise ValueError(
+            "Objective must be finite at the initial point."
+        )
+
     history = [value]
 
     for iteration in range(config.max_iterations):
 
         gradient = _numerical_gradient(objective, x)
+        gradient_norm = float(np.linalg.norm(gradient))
 
-        if np.linalg.norm(gradient) <= config.tolerance:
+        if gradient_norm <= config.tolerance:
             return x, value, history, True, iteration
 
         learning_rate = config.learning_rate
@@ -320,12 +423,12 @@ def _gradient_descent(
                 )
 
             if projection is not None:
-                candidate = np.asarray(
-                    projection(candidate),
-                    dtype=float,
+                candidate = _apply_projection(
+                    projection,
+                    candidate,
                 )
 
-            candidate_value = float(objective(candidate))
+            candidate_value = float(objective(candidate.copy()))
 
             if (
                 np.isfinite(candidate_value)
@@ -339,13 +442,16 @@ def _gradient_descent(
         if not accepted:
             return x, value, history, False, iteration + 1
 
-        improvement = abs(value - candidate_value)
+        improvement = value - candidate_value
 
         x = candidate
         value = candidate_value
         history.append(value)
 
-        if improvement <= config.tolerance:
+        if (
+            improvement <= config.tolerance
+            and np.linalg.norm(gradient) <= np.sqrt(config.tolerance)
+        ):
             return x, value, history, True, iteration + 1
 
     return x, value, history, False, config.max_iterations
@@ -461,6 +567,7 @@ class PenaltyMethod(Optimiser):
 
 # Barrier Method
 
+
 class BarrierMethod(Optimiser):
     """
     Logarithmic barrier method.
@@ -468,7 +575,10 @@ class BarrierMethod(Optimiser):
     Requires a strictly feasible starting point for every inequality:
     g(x) < 0.
 
-    Equality constraints are not handled by this class.
+    Equality constraints are not handled.
+
+    This is a basic barrier implementation using numerical
+    gradients and gradient descent.
     """
 
     def __init__(
@@ -482,21 +592,31 @@ class BarrierMethod(Optimiser):
 
         super().__init__(objective, config)
 
-        if not np.isfinite(barrier_parameter) or barrier_parameter <= 0:
+        if (
+            not np.isfinite(barrier_parameter)
+            or barrier_parameter <= 0
+        ):
             raise ValueError("barrier_parameter must be positive.")
 
-        if not 0 < barrier_reduction < 1:
-            raise ValueError("barrier_reduction must be between 0 and 1.")
+        if (
+            not np.isfinite(barrier_reduction)
+            or not 0 < barrier_reduction < 1
+        ):
+            raise ValueError(
+                "barrier_reduction must be between 0 and 1."
+            )
 
         self.inequality_constraints = _validate_constraints(
             inequality_constraints
         )
 
-        self.barrier_parameter = barrier_parameter
-        self.barrier_reduction = barrier_reduction
-
         if not self.inequality_constraints:
-            raise ValueError("At least one inequality constraint is required.")
+            raise ValueError(
+                "At least one inequality constraint is required."
+            )
+
+        self.barrier_parameter = float(barrier_parameter)
+        self.barrier_reduction = float(barrier_reduction)
 
     def minimise(self, x0: Array) -> OptimisationResult:
 
@@ -513,8 +633,15 @@ class BarrierMethod(Optimiser):
             )
 
         barrier = self.barrier_parameter
+        constraint_count = len(self.inequality_constraints)
+
         history = []
         converged = False
+        inner_converged = False
+        previous_value = None
+        objective_stable = False
+
+        outer_iteration = 0
 
         for outer_iteration in range(self.config.max_iterations):
 
@@ -533,33 +660,75 @@ class BarrierMethod(Optimiser):
                     - barrier * np.sum(np.log(-constraint_values))
                 )
 
-            x, _, _, _, _ = _gradient_descent(
+            x, _, _, inner_converged, _ = _gradient_descent(
                 barrier_objective,
                 x,
                 self.config,
             )
 
-            history.append(self.evaluate(x))
+            final_constraints = _constraint_values(
+                self.inequality_constraints,
+                x,
+            )
+
+            feasible = bool(np.all(final_constraints < 0))
+
+            if not feasible:
+                break
+
+            value = self.evaluate(x)
+            history.append(value)
+
+            if previous_value is not None:
+                objective_change = abs(value - previous_value)
+
+                objective_stable = (
+                    objective_change
+                    <= np.sqrt(self.config.tolerance)
+                    * (1.0 + abs(value))
+                )
+
+            previous_value = value
+
+            # For a logarithmic barrier, m * t is an estimate
+            # of the duality gap, where m is the number of inequalities.
+            duality_gap = constraint_count * barrier
+
+            if (
+                inner_converged
+                and feasible
+                and objective_stable
+                and duality_gap <= self.config.tolerance
+            ):
+                converged = True
+                break
 
             barrier *= self.barrier_reduction
 
-            if barrier <= self.config.tolerance:
-                converged = True
-                break
+        final_values = _constraint_values(
+            self.inequality_constraints,
+            x,
+        )
+
+        final_feasible = bool(np.all(final_values < 0))
 
         return _make_result(
             x,
             self.evaluate(x),
             outer_iteration + 1,
-            converged,
+            converged and final_feasible,
             history,
             (
-                "Barrier parameter tolerance reached."
-                if converged
-                else "Maximum barrier iterations reached."
+                "Barrier method convergence reached."
+                if converged and final_feasible
+                else "Barrier method stopped without confirmed convergence."
             ),
             {
                 "final_barrier_parameter": barrier,
+                "duality_gap_estimate": constraint_count * barrier,
+                "inner_converged": inner_converged,
+                "objective_stable": objective_stable,
+                "strictly_feasible": final_feasible,
             },
         )
 
@@ -810,14 +979,20 @@ class ProjectedGradientDescent(Optimiser):
 
 class ActiveSetMethod(Optimiser):
     """
-    Basic active-set constrained optimisation method.
+    Simplified active-set approximation for constrained optimisation.
 
-    Inequality constraints close to zero are treated as active.
-    A quadratic penalty is used to guide the search towards feasibility.
+    Uses a quadratic penalty objective to guide the search towards
+    feasibility, then identifies inequality constraints that are
+    approximately active at the returned solution.
 
-    This is a simplified active-set implementation rather than a
-    full quadratic-programming active-set solver.
+    This implementation does not solve a sequence of reduced
+    equality-constrained subproblems and does not implement the
+    full classical active-set algorithm.
+
+    Inequality convention: g(x) <= 0
+    Equality convention: h(x) = 0
     """
+
 
     def __init__(
         self,
@@ -908,9 +1083,15 @@ class ActiveSetMethod(Optimiser):
 
 class LagrangeMultiplierMethod(Optimiser):
     """
-    Equality-constrained optimisation using the augmented Lagrangian.
+    Equality-constrained optimisation using an augmented Lagrangian.
 
-    This method is intended for problems with equality constraints.
+    This class provides a convenient equality-constrained interface
+    to AugmentedLagrangianMethod.
+
+    It is not a separate implementation of the classical method of
+    Lagrange multipliers.
+
+    Equality constraints use the convention h(x) = 0.
     """
 
     def __init__(
@@ -971,6 +1152,9 @@ class KKTConditions:
         tolerance: float = 1e-5,
     ) -> dict:
         """Calculate residuals for the KKT conditions."""
+
+        if not np.isfinite(tolerance) or tolerance <= 0:
+            raise ValueError("tolerance must be positive and finite.")
 
         point = _validate_initial_point(x)
 
@@ -1081,13 +1265,17 @@ class SequentialQuadraticProgramming(Optimiser):
     """
     Simplified Sequential Quadratic Programming (SQP).
 
-    Builds a local quadratic model using the numerical Hessian and
-    linearises the constraints.
+    Builds a local quadratic model and linearises the constraints.
+    A regularised KKT system is solved to obtain search directions,
+    with a penalty merit function used for step acceptance.
 
-    A regularised KKT system is solved to obtain each search direction.
-    A penalty merit function is used for step acceptance.
+    The Hessian approximation is updated using BFGS applied to
+    changes in the objective gradient. It does not use the full
+    Lagrangian-gradient update of a standard SQP implementation.
 
-    Intended for small, reasonably well-scaled problems.
+    Numerical derivatives and a basic line search are used.
+
+    Intended for small, reasonably well-scaled educational problems.
     """
 
     def __init__(
@@ -1349,7 +1537,7 @@ class SequentialQuadraticProgramming(Optimiser):
         return _make_result(
             x,
             self.evaluate(x),
-            iteration + 1,
+            min(iteration + 1, self.config.max_iterations),
             converged,
             history,
             (
@@ -1476,6 +1664,14 @@ class LinearProgramming(Optimiser):
             lambda point, i=i: float(point[i] - upper[i])
             for i in range(self.dimension)
         ])
+
+        constraint_values = _constraint_values(constraints, x)
+
+        if np.any(constraint_values >= 0):
+            raise ValueError(
+                "x0 must be strictly feasible for all linear constraints "
+                "and parameter bounds."
+            )
 
         optimiser = BarrierMethod(
             objective=self.objective,
@@ -1611,6 +1807,14 @@ class QuadraticProgramming(Optimiser):
             lambda point, i=i: float(point[i] - upper[i])
             for i in range(self.dimension)
         ])
+
+        constraint_values = _constraint_values(constraints, x)
+
+        if np.any(constraint_values >= 0):
+            raise ValueError(
+                "x0 must be strictly feasible for all linear constraints "
+                "and parameter bounds."
+            )
 
         optimiser = BarrierMethod(
             objective=self.objective,
