@@ -704,3 +704,72 @@ class _ConcreteOptimiser(Optimiser):
             converged=True,
             message="Test optimiser completed",
         )
+
+def test_convergence_patience_requires_consecutive_stable_iterations():
+    criteria = ConvergenceCriteria(tolerance=0.01, patience=3)
+
+    assert not criteria.update(1.0, 1.001)
+    assert not criteria.update(1.0, 1.001)
+    assert criteria.update(1.0, 1.001)
+
+
+def test_convergence_patience_resets_after_unstable_iteration():
+    criteria = ConvergenceCriteria(tolerance=0.01, patience=2)
+
+    assert not criteria.update(1.0, 1.001)
+    assert not criteria.update(1.0, 1.1)
+    assert not criteria.update(1.0, 1.001)
+    assert criteria.update(1.0, 1.001)
+
+
+def test_convergence_reset_clears_stable_iterations():
+    criteria = ConvergenceCriteria(tolerance=0.01, patience=2)
+
+    criteria.update(1.0, 1.001)
+    criteria.reset()
+
+    assert not criteria.update(1.0, 1.001)
+
+
+def test_optimisation_config_rejects_invalid_seed():
+    for seed in [-1, 1.5, "42", True]:
+        with pytest.raises(ValueError, match="seed"):
+            OptimisationConfig(seed=seed)
+
+
+def test_evaluate_objective_rejects_complex_input():
+    with pytest.raises(ValueError, match="real"):
+        evaluate_objective(
+            lambda x: np.sum(x),
+            np.array([1.0 + 2.0j]),
+        )
+
+
+def test_evaluate_objective_rejects_non_finite_input():
+    with pytest.raises(ValueError, match="finite"):
+        evaluate_objective(
+            lambda x: np.sum(x),
+            np.array([np.inf]),
+        )
+
+
+def test_optimisation_result_rejects_invalid_history():
+    with pytest.raises(ValueError, match="history entry"):
+        OptimisationResult(
+            x=np.array([1.0]),
+            fun=1.0,
+            iterations=1,
+            converged=True,
+            history=[1.0, np.nan],
+        )
+
+
+def test_optimisation_result_rejects_invalid_metadata():
+    with pytest.raises(TypeError, match="metadata"):
+        OptimisationResult(
+            x=np.array([1.0]),
+            fun=1.0,
+            iterations=1,
+            converged=True,
+            metadata=[],
+        )
