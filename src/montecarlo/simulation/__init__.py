@@ -7,6 +7,7 @@ from .core import (
 )
 
 from .estimators import (
+    Sampler,
     Estimate,
     estimate_mean,
     estimate_variance,
@@ -76,7 +77,7 @@ __all__ = [
     "SimulationContext",
     "iter_batches",
     # Estimators
-    "Estimate", "estimate_mean", "estimate_variance", "estimate_probability", 
+    "Sampler", "Estimate", "estimate_mean", "estimate_variance", "estimate_probability", 
     "integrate", "integrate_box", "SequentialMean",
     # Distributions
     "Distribution", "ContinuousDistribution", "DiscreteDistribution",
