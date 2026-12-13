@@ -1,3 +1,4 @@
+
 """Shared infrastructure for Monte Carlo simulations."""
 
 from collections.abc import Iterator
@@ -55,6 +56,9 @@ class SimulationContext:
     """
 
     def __init__(self, seed: int | None = None) -> None:
+        if seed is not None:
+            _validate_integer(seed, "seed", minimum=0)
+
         self._seed_sequence = np.random.SeedSequence(seed)
         self.rng = np.random.default_rng(self._seed_sequence)
 
@@ -87,6 +91,7 @@ def iter_batches(
     """Generate slices describing consecutive simulation batches.
 
     The final batch may contain fewer samples than batch_size.
+    A total_samples value of zero returns no batches.
 
     Example:
         total_samples=10, batch_size=4
@@ -95,7 +100,7 @@ def iter_batches(
         slice(4, 8)
         slice(8, 10)
     """
-    _validate_integer(total_samples, "total_samples")
+    _validate_integer(total_samples, "total_samples", minimum=0)
     _validate_integer(batch_size, "batch_size")
 
     for start in range(0, total_samples, batch_size):
