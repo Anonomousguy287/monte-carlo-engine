@@ -375,7 +375,7 @@ def test_poisson_pmf_cdf_and_moments():
     assert dist.var == 2.0
 
 
-@pytest.mark.parametrize("lam", [0, -1, float("nan"), float("inf")])
+@pytest.mark.parametrize("lam", [-1, float("nan"), float("inf")])
 def test_poisson_rejects_invalid_rate(lam):
     with pytest.raises(ValueError):
         Poisson(lam)
@@ -507,3 +507,125 @@ def test_erf_vectorized_helper_matches_math_erf():
 
 def test_erf_vectorized_helper_supports_scalar_input():
     assert _erf_vec(0.5) == pytest.approx(math.erf(0.5))
+
+def test_binomial_rejects_non_integer_n():
+    with pytest.raises(TypeError):
+        Binomial(3.5, 0.4)
+
+    with pytest.raises(TypeError):
+        Binomial(True, 0.4)
+
+
+def test_poisson_accepts_zero_rate():
+    distribution = Poisson(0)
+
+    np.testing.assert_array_equal(
+        distribution.pmf(np.array([0, 1, 2])),
+        np.array([1.0, 0.0, 0.0]),
+    )
+
+    np.testing.assert_array_equal(
+        distribution.cdf(np.array([-1, 0, 1])),
+        np.array([0.0, 1.0, 1.0]),
+    )
+
+
+def test_poisson_rejects_negative_rate():
+    with pytest.raises(ValueError):
+        Poisson(-1)
+
+
+def test_discrete_cdfs_handle_fractional_values():
+    binomial = Binomial(5, 0.5)
+    poisson = Poisson(2)
+
+    assert binomial.cdf(2.7) == pytest.approx(binomial.cdf(2))
+    assert poisson.cdf(2.7) == pytest.approx(poisson.cdf(2))
+
+
+def test_gamma_cdf_at_positive_infinity():
+    distribution = Gamma(2, 3)
+
+    assert distribution.cdf(np.inf) == pytest.approx(1.0)
+
+
+def test_chi_squared_cdf_at_positive_infinity():
+    distribution = ChiSquared(4)
+
+    assert distribution.cdf(np.inf) == pytest.approx(1.0)
+
+
+def test_gamma_pdf_at_zero():
+    assert np.isinf(Gamma(0.5, 1).pdf(0))
+    assert Gamma(1, 2).pdf(0) == pytest.approx(0.5)
+    assert Gamma(2, 1).pdf(0) == pytest.approx(0.0)
+
+
+def test_chi_squared_pdf_at_zero():
+    assert np.isinf(ChiSquared(1).pdf(0))
+    assert ChiSquared(2).pdf(0) == pytest.approx(0.5)
+    assert ChiSquared(4).pdf(0) == pytest.approx(0.0)
+
+
+def test_beta_pdf_at_boundaries():
+    assert np.isinf(Beta(0.5, 2).pdf(0))
+    assert Beta(1, 2).pdf(0) == pytest.approx(2.0)
+    assert Beta(2, 2).pdf(0) == pytest.approx(0.0)
+
+    assert np.isinf(Beta(2, 0.5).pdf(1))
+    assert Beta(2, 1).pdf(1) == pytest.approx(2.0)
+    assert Beta(2, 2).pdf(1) == pytest.approx(0.0)
+
+
+def test_weibull_pdf_at_zero():
+    assert np.isinf(Weibull(0.5, 1).pdf(0))
+    assert Weibull(1, 2).pdf(0) == pytest.approx(0.5)
+    assert Weibull(2, 1).pdf(0) == pytest.approx(0.0)
+
+
+def test_multivariate_normal_rejects_empty_mean():
+    with pytest.raises(ValueError):
+        MultivariateNormal([], [])
+
+
+def test_empirical_rejects_non_finite_data():
+    with pytest.raises(ValueError):
+        Empirical([1.0, np.nan, 3.0])
+
+
+def test_empirical_rejects_multidimensional_data():
+    with pytest.raises(ValueError):
+        Empirical([[1.0, 2.0], [3.0, 4.0]])
+
+
+def test_empirical_cdf_scalar_output():
+    distribution = Empirical([1.0, 2.0, 3.0])
+
+    result = distribution.cdf(2.0)
+
+    assert isinstance(result, float)
+    assert result == pytest.approx(2 / 3)
+
+
+def test_kde_rejects_non_finite_data():
+    with pytest.raises(ValueError):
+        GaussianKDE([1.0, np.nan, 3.0])
+
+
+def test_kde_rejects_multidimensional_data():
+    with pytest.raises(ValueError):
+        GaussianKDE([[1.0, 2.0], [3.0, 4.0]])
+
+
+def test_kde_rejects_constant_data_without_bandwidth():
+    with pytest.raises(ValueError):
+        GaussianKDE([2.0, 2.0, 2.0])
+
+
+def test_kde_accepts_constant_data_with_bandwidth():
+    distribution = GaussianKDE(
+        [2.0, 2.0, 2.0],
+        bandwidth=0.5,
+    )
+
+    assert distribution.bandwidth == pytest.approx(0.5)

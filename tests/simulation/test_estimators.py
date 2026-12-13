@@ -9,6 +9,7 @@ from montecarlo.simulation.estimators import (
     Estimate,
     SequentialMean,
     _check_observations,
+    _check_samples,
     _interval,
     _summarise,
     _wilson_interval,

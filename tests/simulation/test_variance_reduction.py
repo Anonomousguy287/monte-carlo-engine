@@ -95,3 +95,203 @@ def test_control_variates_with_known_linear_control_mean():
         sampler=_uniform_sampler,
         samples=500,
     )
+
+
+def test_control_variates_with_independent_pilot_sample():
+    result = estimate_control_variates(
+        function=lambda x: 3.0 * x,
+        control=lambda x: x,
+        control_mean=0.5,
+        sampler=_uniform_sampler,
+        samples=500,
+        pilot_samples=200,
+        seed=42,
+    )
+
+    assert result.value == pytest.approx(1.5)
+    assert result.samples == 500
+
+
+def test_control_variates_without_pilot_sample():
+    result = estimate_control_variates(
+        function=lambda x: 3.0 * x,
+        control=lambda x: x,
+        control_mean=0.5,
+        sampler=_uniform_sampler,
+        samples=500,
+        seed=42,
+    )
+
+    assert result.value == pytest.approx(1.5)
+    assert result.samples == 500
+
+
+def test_control_variates_zero_variance_control():
+    result = estimate_control_variates(
+        function=lambda x: x,
+        control=lambda x: np.ones_like(x),
+        control_mean=1.0,
+        sampler=_uniform_sampler,
+        samples=100,
+        seed=42,
+    )
+
+    assert np.isfinite(result.value)
+    assert np.isfinite(result.standard_error)
+
+
+def test_control_variates_rejects_non_finite_adjustment():
+    calls = 0
+
+    def sampler(n, rng):
+        nonlocal calls
+        calls += 1
+
+        if calls == 1:
+            return np.tile([-1.0, 1.0], n // 2)
+
+        return np.full(n, -1e308)
+
+    def function(x):
+        return np.where(np.abs(x) > 1e100, -1e308, -x)
+
+    with pytest.raises(FloatingPointError, match="non-finite"):
+        estimate_control_variates(
+            function=function,
+            control=lambda x: x,
+            control_mean=0.0,
+            sampler=sampler,
+            samples=100,
+            pilot_samples=100,
+            seed=42,
+        )
+
+def test_importance_sampling_known_uniform_expectation():
+    result = estimate_importance_sampling(
+        function=lambda x: x,
+        target_pdf=lambda x: np.where((x >= 0) & (x <= 1), 1.0, 0.0),
+        proposal_pdf=lambda x: np.full(x.shape, 0.5),
+        sampler=lambda n, rng: rng.uniform(0, 2, size=n),
+        samples=20_000,
+        seed=42,
+    )
+
+    assert result.value == pytest.approx(0.5, abs=0.015)
+    assert result.samples == 20_000
+
+
+def test_importance_sampling_is_reproducible():
+    kwargs = dict(
+        function=lambda x: x**2,
+        target_pdf=lambda x: np.ones_like(x),
+        proposal_pdf=lambda x: np.ones_like(x),
+        sampler=_uniform_sampler,
+        samples=1000,
+        seed=42,
+    )
+
+    first = estimate_importance_sampling(**kwargs)
+    second = estimate_importance_sampling(**kwargs)
+
+    assert first.value == second.value
+    assert first.standard_error == second.standard_error
+
+
+@pytest.mark.parametrize(
+    "target_pdf, proposal_pdf",
+    [
+        (
+            lambda x: np.full(x.shape, -1.0),
+            lambda x: np.ones_like(x),
+        ),
+        (
+            lambda x: np.ones_like(x),
+            lambda x: np.full(x.shape, -1.0),
+        ),
+    ],
+)
+def test_importance_sampling_rejects_negative_densities(
+    target_pdf,
+    proposal_pdf,
+):
+    with pytest.raises(ValueError, match="non-negative"):
+        estimate_importance_sampling(
+            function=lambda x: x,
+            target_pdf=target_pdf,
+            proposal_pdf=proposal_pdf,
+            sampler=_uniform_sampler,
+            samples=100,
+        )
+
+
+@pytest.mark.parametrize(
+    "target_pdf, proposal_pdf",
+    [
+        (
+            lambda x: np.full(x.shape, np.nan),
+            lambda x: np.ones_like(x),
+        ),
+        (
+            lambda x: np.ones_like(x),
+            lambda x: np.full(x.shape, np.inf),
+        ),
+    ],
+)
+def test_importance_sampling_rejects_non_finite_densities(
+    target_pdf,
+    proposal_pdf,
+):
+    with pytest.raises(ValueError, match="non-finite"):
+        estimate_importance_sampling(
+            function=lambda x: x,
+            target_pdf=target_pdf,
+            proposal_pdf=proposal_pdf,
+            sampler=_uniform_sampler,
+            samples=100,
+        )
+
+
+def test_importance_sampling_rejects_zero_proposal_with_positive_target():
+    with pytest.raises(ValueError, match="Proposal density is zero"):
+        estimate_importance_sampling(
+            function=lambda x: x,
+            target_pdf=lambda x: np.ones_like(x),
+            proposal_pdf=lambda x: np.zeros_like(x),
+            sampler=_uniform_sampler,
+            samples=100,
+        )
+
+
+def test_importance_sampling_handles_both_densities_zero():
+    result = estimate_importance_sampling(
+        function=lambda x: np.ones_like(x),
+        target_pdf=lambda x: np.zeros_like(x),
+        proposal_pdf=lambda x: np.zeros_like(x),
+        sampler=_uniform_sampler,
+        samples=100,
+    )
+
+    assert result.value == 0.0
+    assert result.standard_error == 0.0
+
+
+def test_importance_sampling_rejects_overflowing_weights():
+    with pytest.raises(FloatingPointError, match="weights"):
+        estimate_importance_sampling(
+            function=lambda x: np.ones_like(x),
+            target_pdf=lambda x: np.full(x.shape, 1e308),
+            proposal_pdf=lambda x: np.full(x.shape, 1e-308),
+            sampler=_uniform_sampler,
+            samples=100,
+        )
+
+
+def test_importance_sampling_rejects_overflowing_weighted_values():
+    with pytest.raises(FloatingPointError, match="Weighted observations"):
+        estimate_importance_sampling(
+            function=lambda x: np.full(x.shape, 1e200),
+            target_pdf=lambda x: np.full(x.shape, 1e200),
+            proposal_pdf=lambda x: np.ones_like(x),
+            sampler=_uniform_sampler,
+            samples=100,
+        )

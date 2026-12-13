@@ -3,57 +3,95 @@
 import math
 from abc import ABC, abstractmethod
 from typing import Callable
+from numbers import Integral
 
 import numpy as np
 
 
 # Internal Numerical Math Helpers 
 
-def _regularized_gamma_p(a: float, x: float) -> float:
-    """Regularized lower incomplete gamma function P(a, x) via series expansion."""
-    if x < 0 or a <= 0:
-        return 0.0
-    if x == 0:
-        return 0.0
-    if x > a + 1:
-        return 1.0 - _regularized_gamma_q_cf(a, x)
-    
-    term = 1.0 / a
-    total = term
-    for n in range(1, 1000):
-        term *= x / (a + n)
-        total += term
-        if abs(term) < abs(total) * 1e-12:
-            break
-            
-    return total * math.exp(-x + a * math.log(x) - math.lgamma(a))
-
-
 def _regularized_gamma_q_cf(a: float, x: float) -> float:
-    """Continued fraction for the upper incomplete gamma Q(a, x)."""
-    fpmin = 1e-30
+    """Evaluate the regularized upper incomplete gamma function Q(a, x)
+    using a continued fraction.
+    """
+    if not math.isfinite(a) or a <= 0:
+        return 1.0
+
+    if math.isnan(x) or x <= 0:
+        return 1.0
+
+    if math.isinf(x):
+        return 0.0
+
+    if x < a + 1.0:
+        return 1.0 - _regularized_gamma_p(a, x)
+
+    max_iterations = 10000
+    epsilon = 1e-14
+    tiny = 1e-300
+
     b = x + 1.0 - a
-    c = 1.0 / fpmin
+    c = 1.0 / tiny
     d = 1.0 / b
     h = d
-    
-    for i in range(1, 1000):
+
+    for i in range(1, max_iterations + 1):
         an = -i * (i - a)
         b += 2.0
+
         d = an * d + b
-        if abs(d) < fpmin:
-            d = fpmin
+        if abs(d) < tiny:
+            d = tiny
+
         c = b + an / c
-        if abs(c) < fpmin:
-            c = fpmin
+        if abs(c) < tiny:
+            c = tiny
+
         d = 1.0 / d
         delta = d * c
         h *= delta
-        if abs(delta - 1.0) < 1e-12:
-            break
-            
-    return h * math.exp(-x + a * math.log(x) - math.lgamma(a))
 
+        if abs(delta - 1.0) < epsilon:
+            break
+
+    log_factor = -x + a * math.log(x) - math.lgamma(a)
+    return math.exp(log_factor) * h
+
+
+def _regularized_gamma_p(a: float, x: float) -> float:
+    """Evaluate the regularized lower incomplete gamma function P(a, x)."""
+    if not math.isfinite(a) or a <= 0:
+        return 0.0
+
+    if math.isnan(x) or x < 0:
+        return 0.0
+
+    if x == 0:
+        return 0.0
+
+    if math.isinf(x):
+        return 1.0
+
+    if x >= a + 1.0:
+        return 1.0 - _regularized_gamma_q_cf(a, x)
+
+    max_iterations = 10000
+    epsilon = 1e-14
+
+    ap = a
+    term = 1.0 / a
+    total = term
+
+    for _ in range(max_iterations):
+        ap += 1.0
+        term *= x / ap
+        total += term
+
+        if abs(term) < abs(total) * epsilon:
+            break
+
+    log_factor = -x + a * math.log(x) - math.lgamma(a)
+    return total * math.exp(log_factor)
 
 def _beta_continued_fraction(a: float, b: float, x: float) -> float:
     """Evaluate the continued fraction used by the incomplete beta function."""
@@ -296,16 +334,30 @@ class Gamma(ContinuousDistribution):
         return _get_rng(rng).gamma(self.shape, self.scale, size)
 
     def pdf(self, x):
-        x = np.asarray(x)
-        with np.errstate(divide="ignore", invalid="ignore"):
-            num = x ** (self.shape - 1) * np.exp(-x / self.scale)
-            den = math.gamma(self.shape) * self.scale ** self.shape
-            return np.where(x > 0, num / den, 0.0)
+        x = np.asarray(x, dtype=float)
+
+        with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+            numerator = x ** (self.shape - 1) * np.exp(-x / self.scale)
+            denominator = (
+                math.gamma(self.shape) * self.scale ** self.shape
+            )
+            result = numerator / denominator
+
+        if self.shape < 1:
+            boundary_value = np.inf
+        elif self.shape == 1:
+            boundary_value = 1.0 / self.scale
+        else:
+            boundary_value = 0.0
+
+        result = np.where(x == 0, boundary_value, result)
+
+        return np.where(x >= 0, result, 0.0)
 
     def cdf(self, x):
         x = np.asarray(x)
         func = lambda v: _regularized_gamma_p(self.shape, v / self.scale) if v > 0 else 0.0
-        return np.vectorize(func)(x)
+        return np.vectorize(func, otypes=[float])(x)
 
     @property
     def mean(self) -> float:
@@ -329,11 +381,39 @@ class Beta(ContinuousDistribution):
         return _get_rng(rng).beta(self.alpha, self.beta, size)
 
     def pdf(self, x):
-        x = np.asarray(x)
-        with np.errstate(divide="ignore", invalid="ignore"):
-            b_const = math.gamma(self.alpha) * math.gamma(self.beta) / math.gamma(self.alpha + self.beta)
-            num = x ** (self.alpha - 1) * (1 - x) ** (self.beta - 1)
-            return np.where((x >= 0) & (x <= 1), num / b_const, 0.0)
+        x = np.asarray(x, dtype=float)
+
+        beta_constant = (
+            math.gamma(self.alpha)
+            * math.gamma(self.beta)
+            / math.gamma(self.alpha + self.beta)
+        )
+
+        with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+            numerator = (
+                x ** (self.alpha - 1)
+                * (1 - x) ** (self.beta - 1)
+            )
+            result = numerator / beta_constant
+
+        if self.alpha < 1:
+            lower_boundary = np.inf
+        elif self.alpha == 1:
+            lower_boundary = 1.0 / beta_constant
+        else:
+            lower_boundary = 0.0
+
+        if self.beta < 1:
+            upper_boundary = np.inf
+        elif self.beta == 1:
+            upper_boundary = 1.0 / beta_constant
+        else:
+            upper_boundary = 0.0
+
+        result = np.where(x == 0, lower_boundary, result)
+        result = np.where(x == 1, upper_boundary, result)
+
+        return np.where((x >= 0) & (x <= 1), result, 0.0)
 
     def cdf(self, x):
         x = np.asarray(x)
@@ -398,11 +478,27 @@ class Weibull(ContinuousDistribution):
         return self.scale * _get_rng(rng).weibull(self.shape, size)
 
     def pdf(self, x):
-        x = np.asarray(x)
-        with np.errstate(divide="ignore", invalid="ignore"):
-            k, l = self.shape, self.scale
-            val = (k / l) * (x / l) ** (k - 1) * np.exp(-(x / l) ** k)
-            return np.where(x >= 0, val, 0.0)
+        x = np.asarray(x, dtype=float)
+
+        k = self.shape
+        scale = self.scale
+
+        with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+            result = (
+                (k / scale)
+                * (x / scale) ** (k - 1)
+                * np.exp(-(x / scale) ** k)
+            )
+
+        if k < 1:
+            boundary_value = np.inf
+        elif k == 1:
+            boundary_value = 1.0 / scale
+        else:
+            boundary_value = 0.0
+
+        result = np.where(x == 0, boundary_value, result)
+        return np.where(x >= 0, result, 0.0)
 
     def cdf(self, x):
         x = np.asarray(x)
@@ -431,16 +527,28 @@ class ChiSquared(ContinuousDistribution):
         return _get_rng(rng).chisquare(self.df, size)
 
     def pdf(self, x):
-        x = np.asarray(x)
-        with np.errstate(divide="ignore", invalid="ignore"):
-            num = x ** (self.df / 2 - 1) * np.exp(-x / 2)
-            den = 2 ** (self.df / 2) * math.gamma(self.df / 2)
-            return np.where(x > 0, num / den, 0.0)
+        x = np.asarray(x, dtype=float)
+
+        with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+            numerator = x ** (self.df / 2 - 1) * np.exp(-x / 2)
+            denominator = 2 ** (self.df / 2) * math.gamma(self.df / 2)
+            result = numerator / denominator
+
+        if self.df < 2:
+            boundary_value = np.inf
+        elif self.df == 2:
+            boundary_value = 0.5
+        else:
+            boundary_value = 0.0
+
+        result = np.where(x == 0, boundary_value, result)
+
+        return np.where(x >= 0, result, 0.0)
 
     def cdf(self, x):
         x = np.asarray(x)
         func = lambda v: _regularized_gamma_p(self.df / 2, v / 2) if v > 0 else 0.0
-        return np.vectorize(func)(x)
+        return np.vectorize(func, otypes=[float])(x)
 
     @property
     def mean(self) -> float:
@@ -493,6 +601,9 @@ class MultivariateNormal(ContinuousDistribution):
     def __init__(self, mean: np.ndarray | list[float], cov: np.ndarray | list[list[float]]):
         self.mean_vec = np.asarray(mean, dtype=float)
         self.cov_mat = np.asarray(cov, dtype=float)
+
+        if self.mean_vec.size == 0:
+            raise ValueError("mean must contain at least one dimension")
         
         if not (np.all(np.isfinite(self.mean_vec)) and np.all(np.isfinite(self.cov_mat))):
             raise ValueError("Mean and Covariance must contain finite values")
@@ -507,8 +618,8 @@ class MultivariateNormal(ContinuousDistribution):
         try:
             # Cholesky decomposition enforces positive-definiteness
             self._L = np.linalg.cholesky(self.cov_mat)
-        except np.linalg.LinAlgError:
-            raise ValueError("cov must be positive definite")
+        except np.linalg.LinAlgError as exc:
+            raise ValueError("cov must be positive definite") from exc
             
         _, self._log_det = np.linalg.slogdet(self.cov_mat)
         self._dim = len(self.mean_vec)
@@ -545,12 +656,17 @@ class MultivariateNormal(ContinuousDistribution):
 
 class Binomial(DiscreteDistribution):
     def __init__(self, n: int, p: float):
+        if isinstance(n, bool) or not isinstance(n, Integral):
+            raise TypeError("n must be an integer")
+
         if not np.isfinite(p):
             raise ValueError("p must be finite")
+
         if n < 1 or not (0 <= p <= 1):
             raise ValueError("Require n >= 1 and 0 <= p <= 1")
-        self.n = n
-        self.p = p
+
+        self.n = int(n)
+        self.p = float(p)
 
     def sample(self, size, rng=None):
         return _get_rng(rng).binomial(self.n, self.p, size)
@@ -587,14 +703,33 @@ class Binomial(DiscreteDistribution):
         return np.where(valid, result, 0.0)
 
     def cdf(self, x):
-        x = np.asarray(x)
-        
-        def _binom_cdf(k):
-            if k < 0:
+        x = np.asarray(x, dtype=float)
+
+        def _binom_cdf(value):
+            if np.isnan(value):
+                return np.nan
+
+            if value < 0:
                 return 0.0
-            return sum(self.pmf(i) for i in range(int(k) + 1))
-            
-        return np.vectorize(_binom_cdf)(x)
+
+            if value >= self.n:
+                return 1.0
+
+            k = math.floor(value)
+
+            if self.p == 0:
+                return 1.0
+
+            if self.p == 1:
+                return 0.0
+
+            return _incomplete_beta(
+                self.n - k,
+                k + 1,
+                1.0 - self.p,
+            )
+
+        return np.vectorize(_binom_cdf, otypes=[float])(x)
 
     @property
     def mean(self) -> float:
@@ -607,11 +742,10 @@ class Binomial(DiscreteDistribution):
 
 class Poisson(DiscreteDistribution):
     def __init__(self, lam: float):
-        if not np.isfinite(lam):
-            raise ValueError("lam must be finite")
-        if lam <= 0:
-            raise ValueError("lam must be > 0")
-        self.lam = lam
+        if not np.isfinite(lam) or lam < 0:
+            raise ValueError("lam must be finite and positive")
+
+        self.lam = float(lam)
 
     def sample(self, size, rng=None):
         return _get_rng(rng).poisson(self.lam, size)
@@ -624,6 +758,9 @@ class Poisson(DiscreteDistribution):
             & (x >= 0)
             & (x == np.floor(x))
         )
+
+        if self.lam == 0:
+            return np.where(valid & (x == 0), 1.0, 0.0)
 
         safe_x = np.where(valid, x, 0.0)
 
@@ -638,14 +775,26 @@ class Poisson(DiscreteDistribution):
         return np.where(valid, np.exp(log_pmf), 0.0)
 
     def cdf(self, x):
-        x = np.asarray(x)
-        
-        def _pois_cdf(k):
-            if k < 0:
+        x = np.asarray(x, dtype=float)
+
+        def _pois_cdf(value):
+            if np.isnan(value):
+                return np.nan
+
+            if value < 0:
                 return 0.0
-            return sum(self.pmf(i) for i in range(int(k) + 1))
-            
-        return np.vectorize(_pois_cdf)(x)
+
+            if math.isinf(value):
+                return 1.0
+
+            if self.lam == 0:
+                return 1.0
+
+            k = math.floor(value)
+
+            return 1.0 - _regularized_gamma_p(k + 1, self.lam)
+
+        return np.vectorize(_pois_cdf, otypes=[float])(x)
 
     @property
     def mean(self) -> float:
@@ -662,18 +811,31 @@ class Empirical(Distribution):
     """Strict empirical distribution (step-function CDF)."""
     
     def __init__(self, data: np.ndarray):
-        self.data = np.sort(np.asarray(data, dtype=float))
+        self.data = np.asarray(data, dtype=float)
+
+        if self.data.ndim != 1:
+            raise ValueError("data must be a 1D array")
+
         if len(self.data) < 2:
-            raise ValueError("Empirical distribution requires at least 2 data points")
+            raise ValueError(
+                "Empirical distribution requires at least 2 data points"
+            )
+
         if not np.all(np.isfinite(self.data)):
             raise ValueError("Data must contain finite values")
+
+        self.data = np.sort(self.data)
 
     def sample(self, size, rng=None):
         return _get_rng(rng).choice(self.data, size=size, replace=True)
 
     def cdf(self, x):
-        x_arr = np.atleast_1d(x)
-        return np.searchsorted(self.data, x_arr, side="right") / len(self.data)
+        result = (
+            np.searchsorted(self.data, x, side="right")
+            / len(self.data)
+        )
+
+        return float(result) if np.ndim(result) == 0 else result
 
     @property
     def mean(self) -> float:
@@ -688,17 +850,39 @@ class GaussianKDE(ContinuousDistribution):
     """Kernel Density Estimation using a Gaussian kernel."""
     
     def __init__(self, data: np.ndarray, bandwidth: float | None = None):
-        self.data = np.sort(np.asarray(data, dtype=float))
+        self.data = np.asarray(data, dtype=float)
+
+        if self.data.ndim != 1:
+            raise ValueError("data must be a 1D array")
+
         if len(self.data) < 2:
             raise ValueError("KDE requires at least 2 data points")
-            
+
+        if not np.all(np.isfinite(self.data)):
+            raise ValueError("Data must contain finite values")
+
+        self.data = np.sort(self.data)
+
         if bandwidth is None:
-            # Scott's rule for bandwidth
-            self.bandwidth = 1.06 * np.std(self.data, ddof=1) * len(self.data) ** (-1 / 5)
+            standard_deviation = np.std(self.data, ddof=1)
+
+            if standard_deviation == 0:
+                raise ValueError(
+                    "Cannot calculate automatic bandwidth "
+                    "for constant data"
+                )
+
+            self.bandwidth = (
+                1.06
+                * standard_deviation
+                * len(self.data) ** (-1 / 5)
+            )
+
         else:
             if not np.isfinite(bandwidth) or bandwidth <= 0:
                 raise ValueError("bandwidth must be finite and > 0")
-            self.bandwidth = bandwidth
+
+            self.bandwidth = float(bandwidth)
 
     def sample(self, size, rng=None):
         rng = _get_rng(rng)

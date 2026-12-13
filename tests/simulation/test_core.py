@@ -197,9 +197,16 @@ def test_spawn_rejects_non_integer_count(count):
         context.spawn(count)
 
 
-def test_context_rejects_negative_seed():
-    with pytest.raises(ValueError):
-        SimulationContext(seed=-1)
+@pytest.mark.parametrize("seed", [-1, -100])
+def test_context_rejects_negative_seed(seed):
+    with pytest.raises(ValueError, match="seed must be at least 0"):
+        SimulationContext(seed=seed)
+
+
+@pytest.mark.parametrize("seed", [1.5, "42", True, False])
+def test_context_rejects_non_integer_seed(seed):
+    with pytest.raises(TypeError, match="seed must be an integer"):
+        SimulationContext(seed=seed)
 
 
 # iter_batches
@@ -271,9 +278,15 @@ def test_iter_batches_has_no_gaps_or_overlaps():
         assert previous.stop == current.start
 
 
-@pytest.mark.parametrize("total_samples", [0, -1, -10])
+def test_iter_batches_accepts_zero_total_samples():
+    batches = list(iter_batches(total_samples=0, batch_size=5))
+
+    assert batches == []
+
+
+@pytest.mark.parametrize("total_samples", [-1, -10])
 def test_iter_batches_rejects_invalid_total_samples(total_samples):
-    with pytest.raises(ValueError, match="total_samples must be at least 1"):
+    with pytest.raises(ValueError, match="total_samples must be at least 0"):
         list(iter_batches(total_samples, batch_size=5))
 
 

@@ -9,10 +9,15 @@ from montecarlo.simulation.sampling import (
     _get_total_samples,
     box_muller,
     exponential,
+    gibbs_sampling,
     inverse_transform,
+    metropolis_hastings,
+    multivariate_normal,
     normal,
+    rejection_sampling,
     uniform,
 )
+
 
 
 # Helpers
@@ -477,3 +482,550 @@ def test_uniform_and_exponential_are_independent_of_rng_instances():
     second = uniform(size=100, rng=second_rng)
 
     np.testing.assert_array_equal(first, second)
+
+
+def test_get_rng_rejects_invalid_generator():
+    with pytest.raises(TypeError):
+        _get_rng(123)
+
+
+@pytest.mark.parametrize("size", [True, False, 1.5, "10", [2, 3]])
+def test_get_total_samples_rejects_invalid_size_types(size):
+    with pytest.raises(TypeError):
+        _get_total_samples(size)
+
+
+@pytest.mark.parametrize("size", [(2.5, 3), (True, 3), ("2", 3)])
+def test_get_total_samples_rejects_invalid_dimensions(size):
+    with pytest.raises(TypeError):
+        _get_total_samples(size)
+
+
+def test_get_total_samples_accepts_numpy_integer():
+    assert _get_total_samples(np.int64(5)) == 5
+
+
+def test_inverse_transform_rejects_non_callable():
+    with pytest.raises(TypeError):
+        inverse_transform(np.array([0.5]), None)
+
+
+def test_inverse_transform_rejects_complex_inputs():
+    with pytest.raises(ValueError):
+        inverse_transform(np.array([0.5 + 1j]), lambda x: x)
+
+
+def test_inverse_transform_rejects_shape_changes():
+    with pytest.raises(ValueError):
+        inverse_transform(
+            np.array([0.1, 0.2]),
+            lambda x: np.array([1.0]),
+        )
+
+
+def test_inverse_transform_rejects_complex_outputs():
+    with pytest.raises(ValueError):
+        inverse_transform(
+            np.array([0.5]),
+            lambda x: x.astype(complex) + 1j,
+        )
+
+
+
+# Rejection sampling
+
+def test_rejection_sampling_uniform_distribution():
+    values = rejection_sampling(
+        target_pdf=lambda x: 1.0,
+        proposal_sampler=lambda n, rng: rng.uniform(0, 1, size=n),
+        proposal_pdf=lambda x: 1.0,
+        envelope=1.0,
+        size=10_000,
+        rng=np.random.default_rng(42),
+    )
+
+    assert values.shape == (10_000,)
+    assert np.all(values >= 0)
+    assert np.all(values <= 1)
+    assert float(values.mean()) == pytest.approx(0.5, abs=0.02)
+
+
+def test_rejection_sampling_reproducibility():
+    def sampler(n, rng):
+        return rng.uniform(0, 1, size=n)
+
+    first = rejection_sampling(
+        lambda x: 1.0,
+        sampler,
+        lambda x: 1.0,
+        envelope=1.0,
+        size=100,
+        rng=np.random.default_rng(123),
+    )
+
+    second = rejection_sampling(
+        lambda x: 1.0,
+        sampler,
+        lambda x: 1.0,
+        envelope=1.0,
+        size=100,
+        rng=np.random.default_rng(123),
+    )
+
+    np.testing.assert_array_equal(first, second)
+
+
+def test_rejection_sampling_zero_samples():
+    values = rejection_sampling(
+        lambda x: 1.0,
+        lambda n, rng: rng.uniform(size=n),
+        lambda x: 1.0,
+        envelope=1.0,
+        size=0,
+    )
+
+    assert values.shape == (0,)
+
+
+def test_rejection_sampling_multidimensional_proposals():
+    values = rejection_sampling(
+        target_pdf=lambda x: 1.0,
+        proposal_sampler=lambda n, rng: rng.uniform(
+            0, 1, size=(n, 2)
+        ),
+        proposal_pdf=lambda x: 1.0,
+        envelope=1.0,
+        size=100,
+        rng=np.random.default_rng(42),
+    )
+
+    assert values.shape == (100, 2)
+    assert np.all(values >= 0)
+    assert np.all(values <= 1)
+
+
+def test_rejection_sampling_rejects_invalid_envelope():
+    with pytest.raises(ValueError):
+        rejection_sampling(
+            lambda x: 1.0,
+            lambda n, rng: rng.uniform(size=n),
+            lambda x: 1.0,
+            envelope=0,
+            size=10,
+        )
+
+
+def test_rejection_sampling_detects_too_small_envelope():
+    with pytest.raises(ValueError, match="envelope is too small"):
+        rejection_sampling(
+            lambda x: 1.0,
+            lambda n, rng: rng.uniform(size=n),
+            lambda x: 1.0,
+            envelope=0.5,
+            size=10,
+            rng=np.random.default_rng(42),
+        )
+
+
+def test_rejection_sampling_rejects_non_callable_arguments():
+    with pytest.raises(TypeError):
+        rejection_sampling(
+            None,
+            lambda n, rng: rng.uniform(size=n),
+            lambda x: 1.0,
+            envelope=1.0,
+            size=10,
+        )
+
+
+def test_rejection_sampling_stops_after_max_iterations():
+    with pytest.raises(RuntimeError):
+        rejection_sampling(
+            lambda x: 0.0,
+            lambda n, rng: rng.uniform(size=n),
+            lambda x: 1.0,
+            envelope=1.0,
+            size=10,
+            max_iterations=10,
+            rng=np.random.default_rng(42),
+        )
+
+
+# Metropolis-Hastings sampling
+
+def test_metropolis_hastings_standard_normal():
+    values = metropolis_hastings(
+        log_target=lambda x: -0.5 * np.sum(x**2),
+        proposal_sampler=lambda current, rng: (
+            current + rng.normal(0, 1, size=current.shape)
+        ),
+        initial_state=np.array([0.0]),
+        n_samples=20_000,
+        burn_in=2_000,
+        rng=np.random.default_rng(42),
+    )
+
+    assert values.shape == (20_000, 1)
+    assert np.all(np.isfinite(values))
+    assert float(values.mean()) == pytest.approx(0.0, abs=0.12)
+    assert float(values.std()) == pytest.approx(1.0, abs=0.12)
+
+
+def test_metropolis_hastings_reproducibility():
+    def run(seed):
+        return metropolis_hastings(
+            log_target=lambda x: -0.5 * np.sum(x**2),
+            proposal_sampler=lambda current, rng: (
+                current + rng.normal(size=current.shape)
+            ),
+            initial_state=np.array([0.0]),
+            n_samples=100,
+            burn_in=20,
+            rng=np.random.default_rng(seed),
+        )
+
+    np.testing.assert_array_equal(run(123), run(123))
+
+
+def test_metropolis_hastings_zero_samples():
+    values = metropolis_hastings(
+        log_target=lambda x: -0.5 * np.sum(x**2),
+        proposal_sampler=lambda current, rng: current + rng.normal(
+            size=current.shape
+        ),
+        initial_state=np.array([0.0]),
+        n_samples=0,
+    )
+
+    assert values.shape == (0, 1)
+
+
+def test_metropolis_hastings_supports_multiple_dimensions():
+    values = metropolis_hastings(
+        log_target=lambda x: -0.5 * np.sum(x**2),
+        proposal_sampler=lambda current, rng: (
+            current + rng.normal(size=current.shape)
+        ),
+        initial_state=np.zeros(3),
+        n_samples=500,
+        burn_in=50,
+        rng=np.random.default_rng(42),
+    )
+
+    assert values.shape == (500, 3)
+    assert np.all(np.isfinite(values))
+
+
+def test_metropolis_hastings_supports_asymmetric_proposals():
+    values = metropolis_hastings(
+        log_target=lambda x: -0.5 * np.sum(x**2),
+        proposal_sampler=lambda current, rng: (
+            current + rng.normal(0, 0.5, size=current.shape)
+        ),
+        initial_state=np.array([0.0]),
+        n_samples=500,
+        burn_in=50,
+        proposal_log_prob=lambda new, old: (
+            -0.5 * np.sum((new - old - 0.1)**2)
+        ),
+        rng=np.random.default_rng(42),
+    )
+
+    assert values.shape == (500, 1)
+    assert np.all(np.isfinite(values))
+
+
+def test_metropolis_hastings_rejects_invalid_initial_state():
+    with pytest.raises(ValueError):
+        metropolis_hastings(
+            log_target=lambda x: -0.5 * np.sum(x**2),
+            proposal_sampler=lambda current, rng: current,
+            initial_state=np.array([np.nan]),
+            n_samples=10,
+        )
+
+
+def test_metropolis_hastings_rejects_wrong_proposal_shape():
+    with pytest.raises(ValueError):
+        metropolis_hastings(
+            log_target=lambda x: -0.5 * np.sum(x**2),
+            proposal_sampler=lambda current, rng: np.zeros(2),
+            initial_state=np.zeros(3),
+            n_samples=10,
+        )
+
+
+def test_metropolis_hastings_rejects_invalid_thinning():
+    with pytest.raises(ValueError):
+        metropolis_hastings(
+            log_target=lambda x: -0.5 * np.sum(x**2),
+            proposal_sampler=lambda current, rng: current,
+            initial_state=np.array([0.0]),
+            n_samples=10,
+            thin=0,
+        )
+
+
+# Gibbs sampling
+
+def test_gibbs_sampling_independent_standard_normals():
+    values = gibbs_sampling(
+        conditional_samplers=[
+            lambda state, rng: rng.normal(),
+            lambda state, rng: rng.normal(),
+        ],
+        initial_state=np.zeros(2),
+        n_samples=10_000,
+        burn_in=500,
+        rng=np.random.default_rng(42),
+    )
+
+    assert values.shape == (10_000, 2)
+    assert np.all(np.isfinite(values))
+    assert np.allclose(values.mean(axis=0), 0.0, atol=0.05)
+    assert np.allclose(values.std(axis=0), 1.0, atol=0.05)
+
+
+def test_gibbs_sampling_reproducibility():
+    def run(seed):
+        return gibbs_sampling(
+            conditional_samplers=[
+                lambda state, rng: rng.normal(),
+                lambda state, rng: rng.normal(),
+            ],
+            initial_state=np.zeros(2),
+            n_samples=100,
+            rng=np.random.default_rng(seed),
+        )
+
+    np.testing.assert_array_equal(run(123), run(123))
+
+
+def test_gibbs_sampling_zero_samples():
+    values = gibbs_sampling(
+        conditional_samplers=[
+            lambda state, rng: rng.normal(),
+            lambda state, rng: rng.normal(),
+        ],
+        initial_state=np.zeros(2),
+        n_samples=0,
+    )
+
+    assert values.shape == (0, 2)
+
+
+def test_gibbs_sampling_respects_conditional_updates():
+    def first_conditional(state, rng):
+        return rng.normal()
+
+    def second_conditional(state, rng):
+        return state[0] + rng.normal()
+
+    values = gibbs_sampling(
+        conditional_samplers=[
+            first_conditional,
+            second_conditional,
+        ],
+        initial_state=np.zeros(2),
+        n_samples=10_000,
+        burn_in=500,
+        rng=np.random.default_rng(42),
+    )
+
+    assert values.shape == (10_000, 2)
+    assert float(values[:, 0].mean()) == pytest.approx(0.0, abs=0.05)
+    assert float(values[:, 1].mean()) == pytest.approx(0.0, abs=0.08)
+
+
+def test_gibbs_sampling_rejects_empty_conditionals():
+    with pytest.raises(ValueError):
+        gibbs_sampling(
+            conditional_samplers=[],
+            initial_state=np.array([0.0]),
+            n_samples=10,
+        )
+
+
+def test_gibbs_sampling_rejects_wrong_initial_state_shape():
+    with pytest.raises(ValueError):
+        gibbs_sampling(
+            conditional_samplers=[
+                lambda state, rng: rng.normal(),
+                lambda state, rng: rng.normal(),
+            ],
+            initial_state=np.zeros(3),
+            n_samples=10,
+        )
+
+
+def test_gibbs_sampling_rejects_non_callable_conditionals():
+    with pytest.raises(TypeError):
+        gibbs_sampling(
+            conditional_samplers=[
+                lambda state, rng: rng.normal(),
+                None,
+            ],
+            initial_state=np.zeros(2),
+            n_samples=10,
+        )
+
+
+# Multivariate normal sampling
+
+def test_multivariate_normal_shape():
+    values = multivariate_normal(
+        mean=np.zeros(3),
+        covariance=np.eye(3),
+        size=1_000,
+        rng=np.random.default_rng(42),
+    )
+
+    assert values.shape == (1_000, 3)
+
+
+def test_multivariate_normal_expected_mean():
+    mean = np.array([1.0, 2.0, 3.0])
+
+    values = multivariate_normal(
+        mean=mean,
+        covariance=np.eye(3),
+        size=50_000,
+        rng=np.random.default_rng(42),
+    )
+
+    np.testing.assert_allclose(
+        values.mean(axis=0),
+        mean,
+        atol=0.03,
+    )
+
+
+def test_multivariate_normal_expected_covariance():
+    covariance = np.array([
+        [1.0, 0.7],
+        [0.7, 2.0],
+    ])
+
+    values = multivariate_normal(
+        mean=np.zeros(2),
+        covariance=covariance,
+        size=50_000,
+        rng=np.random.default_rng(42),
+    )
+
+    np.testing.assert_allclose(
+        np.cov(values, rowvar=False),
+        covariance,
+        atol=0.04,
+    )
+
+
+def test_multivariate_normal_reproducibility():
+    def run(seed):
+        return multivariate_normal(
+            mean=np.zeros(2),
+            covariance=np.eye(2),
+            size=100,
+            rng=np.random.default_rng(seed),
+        )
+
+    np.testing.assert_array_equal(run(123), run(123))
+
+
+def test_multivariate_normal_zero_samples():
+    values = multivariate_normal(
+        mean=np.zeros(3),
+        covariance=np.eye(3),
+        size=0,
+    )
+
+    assert values.shape == (0, 3)
+
+
+def test_multivariate_normal_rejects_wrong_covariance_shape():
+    with pytest.raises(ValueError):
+        multivariate_normal(
+            mean=np.zeros(3),
+            covariance=np.eye(2),
+            size=10,
+        )
+
+
+def test_multivariate_normal_rejects_asymmetric_covariance():
+    covariance = np.array([
+        [1.0, 0.5],
+        [0.2, 1.0],
+    ])
+
+    with pytest.raises(ValueError):
+        multivariate_normal(
+            mean=np.zeros(2),
+            covariance=covariance,
+            size=10,
+        )
+
+
+def test_multivariate_normal_rejects_non_positive_definite_covariance():
+    covariance = np.array([
+        [1.0, 2.0],
+        [2.0, 1.0],
+    ])
+
+    with pytest.raises(ValueError):
+        multivariate_normal(
+            mean=np.zeros(2),
+            covariance=covariance,
+            size=10,
+        )
+
+
+def test_multivariate_normal_rejects_empty_mean():
+    with pytest.raises(ValueError):
+        multivariate_normal(
+            mean=np.array([]),
+            covariance=np.empty((0, 0)),
+            size=10,
+        )
+
+
+# Additional sample validation
+
+def test_box_muller_rejects_boolean_size():
+    with pytest.raises(TypeError):
+        box_muller(True)
+
+
+def test_box_muller_rejects_invalid_rng():
+    with pytest.raises(TypeError):
+        box_muller(10, rng=123)
+
+
+def test_uniform_rejects_non_finite_bounds():
+    with pytest.raises(ValueError):
+        uniform(low=np.nan, high=1.0)
+
+    with pytest.raises(ValueError):
+        uniform(low=0.0, high=np.inf)
+
+
+def test_uniform_rejects_invalid_size():
+    with pytest.raises(TypeError):
+        uniform(size=1.5)
+
+
+def test_exponential_rejects_invalid_size():
+    with pytest.raises(TypeError):
+        exponential(size=True)
+
+
+def test_exponential_rejects_non_finite_scale():
+    with pytest.raises(ValueError):
+        exponential(scale=np.inf)
+
+
+def test_inverse_transform_rejects_non_finite_output():
+    with pytest.raises(ValueError):
+        inverse_transform(
+            np.array([0.5]),
+            lambda x: np.array([np.nan]),
+        )

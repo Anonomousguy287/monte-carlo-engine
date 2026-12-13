@@ -41,6 +41,7 @@ from montecarlo.optimisation.constrained import (
     _constraint_violation,
     _penalised_objective,
     _gradient_descent,
+    _apply_projection,
 )
 
 # Shared test helpers
@@ -397,6 +398,17 @@ class TestNumericalGradient:
 
         assert result.shape == x.shape
 
+    @pytest.mark.parametrize("invalid_value", [np.nan, np.inf, -np.inf])
+    def test_rejects_non_finite_objective_values(self, invalid_value):
+        def objective(x):
+            return invalid_value
+
+        with pytest.raises(ValueError, match="finite"):
+            _numerical_gradient(
+                objective,
+                np.array([1.0, 2.0]),
+            )
+
 
 class TestNumericalHessian:
 
@@ -602,6 +614,59 @@ class TestProjectBounds:
 
         np.testing.assert_array_equal(result, [0.0])
 
+class TestApplyProjection:
+
+    def test_accepts_valid_projection(self):
+        x = np.array([-1.0, 2.0])
+
+        result = _apply_projection(
+            lambda z: np.maximum(z, 0.0),
+            x,
+        )
+
+        np.testing.assert_array_equal(result, [0.0, 2.0])
+
+    def test_rejects_wrong_shape(self):
+        x = np.array([1.0, 2.0])
+
+        with pytest.raises(ValueError, match="shape"):
+            _apply_projection(
+                lambda z: np.array([1.0]),
+                x,
+            )
+
+    @pytest.mark.parametrize(
+        "invalid_output",
+        [
+            np.array([np.nan, 1.0]),
+            np.array([np.inf, 1.0]),
+            np.array([-np.inf, 1.0]),
+        ],
+    )
+    def test_rejects_non_finite_output(self, invalid_output):
+        with pytest.raises(ValueError, match="finite"):
+            _apply_projection(
+                lambda z: invalid_output,
+                np.array([1.0, 2.0]),
+            )
+
+    def test_rejects_complex_output(self):
+        with pytest.raises(ValueError, match="real"):
+            _apply_projection(
+                lambda z: np.array([1.0 + 1.0j, 2.0]),
+                np.array([1.0, 2.0]),
+            )
+
+    def test_does_not_modify_input(self):
+        x = np.array([-1.0, 2.0])
+        original = x.copy()
+
+        _apply_projection(
+            lambda z: np.maximum(z, 0.0),
+            x,
+        )
+
+        np.testing.assert_array_equal(x, original)
 
 class TestConstraintViolation:
 
@@ -1009,6 +1074,18 @@ class TestBarrierMethod:
         result = optimiser.minimise(np.array([0.5]))
 
         assert "final_barrier_parameter" in result.metadata
+
+    def test_solution_remains_strictly_feasible(self): 
+        optimiser = BarrierMethod(
+            lambda x: float((x[0] - 2.0) ** 2),
+            [lambda x: float(x[0] - 1.0)],
+            config=make_config(max_iterations=100),
+        )
+
+        result = optimiser.minimise(np.array([0.5]))
+
+        assert result.x[0] < 1.0
+        assert np.isfinite(result.fun)
 
 
 # Interior point method
@@ -1855,6 +1932,24 @@ class TestLinearProgramming:
         assert np.isfinite(result.fun)
         assert result.x.shape == (1,)
 
+    def test_rejects_non_finite_constraint_matrix(self):
+        with pytest.raises(ValueError, match="finite"):
+            LinearProgramming(
+                objective_coefficients=np.array([1.0, 2.0]),
+                A_ub=np.array([[np.nan, 1.0]]),
+                b_ub=np.array([3.0]),
+                bounds=([0.0, 0.0], [5.0, 5.0]),
+            )
+
+    def test_rejects_non_finite_constraint_rhs(self):
+        with pytest.raises(ValueError, match="finite"):
+            LinearProgramming(
+                objective_coefficients=np.array([1.0, 2.0]),
+                A_ub=np.array([[1.0, 1.0]]),
+                b_ub=np.array([np.inf]),
+                bounds=([0.0, 0.0], [5.0, 5.0]),
+            )
+
 
 # Quadratic programming
 
@@ -2006,7 +2101,37 @@ class TestQuadraticProgramming:
         assert np.isfinite(result.fun)
         assert result.x.shape == (1,)
 
+    def test_rejects_non_finite_constraint_matrix(self):
+        with pytest.raises(ValueError, match="finite"):
+            QuadraticProgramming(
+                Q=np.eye(2),
+                c=np.zeros(2),
+                A_ub=np.array([[np.nan, 1.0]]),
+                b_ub=np.array([3.0]),
+                bounds=([-5.0, -5.0], [5.0, 5.0]),
+            )
 
+    def test_rejects_non_finite_constraint_rhs(self):
+        with pytest.raises(ValueError, match="finite"):
+            QuadraticProgramming(
+                Q=np.eye(2),
+                c=np.zeros(2),
+                A_ub=np.array([[1.0, 1.0]]),
+                b_ub=np.array([np.inf]),
+                bounds=([-5.0, -5.0], [5.0, 5.0]),
+            )
+
+    def test_objective_uses_half_quadratic_convention(self):
+        optimiser = QuadraticProgramming(
+            Q=np.array([[2.0]]),
+            c=np.array([3.0]),
+            bounds=([-5.0], [5.0]),
+        )
+
+        # f(x) = 0.5 * x.T @ Q @ x + c.T @ x
+        assert optimiser.objective(np.array([2.0])) == pytest.approx(10.0)
+
+    
 # Convex optimisation
 
 class TestConvexOptimisation:
@@ -2045,3 +2170,5 @@ class TestConvexOptimisation:
         result = optimiser.minimise(np.array([2.0, -1.0]))
 
         assert np.all(result.x >= 0.0)
+
+

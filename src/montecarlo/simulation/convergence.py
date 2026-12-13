@@ -1,97 +1,112 @@
-"""Convergence diagnostics for Monte Carlo simulations."""
 
-from typing import Callable
-from statistics import NormalDist
+"""Convergence diagnostics and statistical analysis for Monte Carlo simulations."""
+
+from collections.abc import Mapping, Sequence
 
 import numpy as np
 
 
-# General IID Monte Carlo Diagnostics
-
-def running_mean(
-    values: np.ndarray,
-) -> np.ndarray:
-
-    """Calculate the running (cumulative) mean of an array.
-    
-    Useful for plotting to visually check if the estimator has stabilized.
-    """
+def _as_1d_array(values: np.ndarray, name: str = "values") -> np.ndarray:
+    """Convert input to a finite, one-dimensional float array."""
     values = np.asarray(values, dtype=float)
+
     if values.ndim != 1:
-        raise ValueError("values must be a 1D array")
-        
+        raise ValueError(f"{name} must be a 1D array")
+
+    if not np.all(np.isfinite(values)):
+        raise ValueError(f"{name} must contain only finite values")
+
+    return values
+
+# General IID Monte Carlo diagnostics
+
+def running_mean(values: np.ndarray) -> np.ndarray:
+    """Calculate the cumulative mean of an array."""
+    values = _as_1d_array(values)
+
+    if len(values) == 0:
+        return np.array([], dtype=float)
+
     return np.cumsum(values) / np.arange(1, len(values) + 1)
 
 
-def running_variance(
-    values: np.ndarray,
-) -> np.ndarray:
-
-    """Calculate the running (cumulative) sample variance.
-    
-    Note: This uses the naive E[X^2] - E[X]^2 formula, which can suffer 
-    from catastrophic cancellation for large values. For standard Monte 
-    Carlo (values roughly O(1)), this is perfectly safe and fast.
+def running_variance(values: np.ndarray) -> np.ndarray:
     """
-    values = np.asarray(values, dtype=float)
-    if values.ndim != 1:
-        raise ValueError("values must be a 1D array")
-        
-    n = np.arange(1, len(values) + 1)
-    running_sum = np.cumsum(values)
-    running_sum_sq = np.cumsum(values**2)
-    
-    # Sample variance with Bessel's correction (ddof=1)
-    variance = np.zeros_like(running_sum, dtype=float)
+    Calculate the cumulative sample variance using Welford's algorithm.
 
-    # Filtering 0 condition
-    variance[1:] = (
-        running_sum_sq[1:]
-        - (running_sum[1:] ** 2) / n[1:]
-    ) / (n[1:] - 1)
+    Uses Bessel's correction (ddof=1). The first variance is zero because
+    a sample variance cannot be calculated from one observation.
+    """
+    values = _as_1d_array(values)
+
+    n = len(values)
+    variance = np.zeros(n, dtype=float)
+
+    if n < 2:
+        return variance
+
+    mean = 0.0
+    sum_squared_deviations = 0.0
+
+    for i, value in enumerate(values):
+        count = i + 1
+        delta = value - mean
+        mean += delta / count
+        delta_after_update = value - mean
+
+        sum_squared_deviations += delta * delta_after_update
+
+        if count > 1:
+            variance[i] = sum_squared_deviations / (count - 1)
 
     return variance
 
 
-def running_standard_error(
-    values: np.ndarray,
-) -> np.ndarray:
+def running_standard_error(values: np.ndarray) -> np.ndarray:
+    """Calculate the cumulative standard error of the mean."""
+    values = _as_1d_array(values)
 
-    """Calculate the running standard error of the mean (s / sqrt(N))."""
+    if len(values) == 0:
+        return np.array([], dtype=float)
+
     variance = running_variance(values)
     n = np.arange(1, len(values) + 1)
-    
-    se = np.zeros_like(variance)
-    se[1:] = np.sqrt(variance[1:] / n[1:])
-    return se
+
+    return np.sqrt(variance / n)
 
 
 def confidence_interval_evolution(
     values: np.ndarray,
     confidence: float = 0.95,
 ) -> tuple[np.ndarray, np.ndarray]:
-
-    """Calculate the evolving confidence interval bounds as N increases.
-    
-    Returns a tuple of (lower_bounds, upper_bounds).
     """
+    Calculate evolving normal-approximation confidence interval bounds.
+
+    Returns:
+        Tuple containing lower and upper confidence interval bounds.
+    """
+    values = _as_1d_array(values)
+
     if not 0 < confidence < 1:
         raise ValueError("confidence must be between 0 and 1")
-        
+
     means = running_mean(values)
-    ses = running_standard_error(values)
-    
+    standard_errors = running_standard_error(values)
+
+    if len(values) == 0:
+        return means.copy(), means.copy()
+
+    from statistics import NormalDist
+
     z = NormalDist().inv_cdf(0.5 + confidence / 2)
-    
-    # The first element (N=1) has no SE, so we set the interval to the value itself
-    lower = np.zeros_like(means)
-    upper = np.zeros_like(means)
-    
+
+    lower = means - z * standard_errors
+    upper = means + z * standard_errors
+
+    # No sample variance can be estimated from one observation.
     lower[0] = means[0]
     upper[0] = means[0]
-    lower[1:] = means[1:] - z * ses[1:]
-    upper[1:] = means[1:] + z * ses[1:]
-    
+
     return lower, upper
 
 
@@ -101,73 +116,241 @@ def check_running_mean_stability(
     abs_tolerance: float = 1e-6,
     window: int = 1000,
 ) -> bool:
-
-    """Check if the running mean has stabilized within the given tolerances.
-    
-    This is a heuristic, not a formal proof of convergence. It compares 
-    the mean of the first half of the last `window` samples to the mean 
-    of the second half.
-    
-    The `abs_tolerance` is crucial to prevent false positives when the 
-    expected value is close to zero.
     """
-    values = np.asarray(values, dtype=float)
+    Heuristically check whether the running mean has stabilised.
+
+    Compares the means of two consecutive windows. This is a diagnostic
+    heuristic, not proof of statistical convergence.
+    """
+    values = _as_1d_array(values)
+
+    if rel_tolerance < 0 or abs_tolerance < 0:
+        raise ValueError("Tolerances must be non-negative")
+
+    if window < 1:
+        raise ValueError("window must be at least 1")
+
     if len(values) < 2 * window:
         return False
-        
+
     recent = values[-2 * window:]
-    first_half_mean = np.mean(recent[:window])
-    second_half_mean = np.mean(recent[window:])
-    
-    diff = abs(first_half_mean - second_half_mean)
-    scale = max(abs(first_half_mean), abs(second_half_mean))
-    
-    # Stable if the difference is small relative to the mean OR 
-    # if the difference is absolutely tiny (handles the mean ~ 0 case)
-    return bool((diff / max(scale, 1e-9) < rel_tolerance) or (diff < abs_tolerance))
+
+    first_mean = np.mean(recent[:window])
+    second_mean = np.mean(recent[window:])
+
+    difference = abs(first_mean - second_mean)
+    scale = max(abs(first_mean), abs(second_mean))
+
+    return bool(
+        difference <= abs_tolerance
+        or difference <= rel_tolerance * scale
+    )
 
 
-# MCMC-specific Diagnostics
+# Convergence-rate analysis
 
-def gelman_rubin(
-    chains: np.ndarray,
+def convergence_rate(
+    sample_sizes: np.ndarray,
+    errors: np.ndarray,
 ) -> float:
+    """
+    Estimate the convergence rate from a log-log regression.
 
-    """Calculate the Gelman-Rubin diagnostic (R-hat) for multiple MCMC chains.
-    
-    `chains` should be a 2D array of shape (num_chains, num_samples).
-    Values close to 1.0 (usually < 1.05) indicate convergence.
-    
-    If chains are stuck at different constant values, this returns `inf` 
-    to correctly indicate non-convergence.
+    Assumes error approximately follows:
+
+        error = C * N^(-rate)
+
+    Returns the estimated positive convergence rate.
+    """
+    sample_sizes = _as_1d_array(sample_sizes, "sample_sizes")
+    errors = _as_1d_array(errors, "errors")
+
+    if len(sample_sizes) != len(errors):
+        raise ValueError("sample_sizes and errors must have equal lengths")
+
+    if len(sample_sizes) < 2:
+        raise ValueError("At least two observations are required")
+
+    if np.any(sample_sizes <= 0):
+        raise ValueError("Sample sizes must be positive")
+
+    if np.any(errors <= 0):
+        raise ValueError("Errors must be positive")
+
+    slope, _ = np.polyfit(
+        np.log(sample_sizes),
+        np.log(errors),
+        deg=1,
+    )
+
+    return float(-slope)
+
+
+def error_vs_sample_size(
+    values: np.ndarray,
+    true_value: float,
+    sample_sizes: np.ndarray | None = None,
+) -> tuple[np.ndarray, np.ndarray]:
+    """
+    Calculate absolute estimation error at selected sample sizes.
+
+    Returns:
+        Tuple containing sample sizes and absolute errors.
+    """
+    values = _as_1d_array(values)
+
+    if not np.isfinite(true_value):
+        raise ValueError("true_value must be finite")
+
+    n = len(values)
+
+    if n == 0:
+        raise ValueError("values cannot be empty")
+
+    if sample_sizes is None:
+        count = min(50, n)
+        sample_sizes = np.unique(
+            np.geomspace(1, n, num=count).astype(int)
+        )
+    else:
+        sample_sizes = np.asarray(sample_sizes, dtype=int)
+
+    if sample_sizes.ndim != 1 or len(sample_sizes) == 0:
+        raise ValueError("sample_sizes must be a non-empty 1D array")
+
+    if np.any(sample_sizes < 1) or np.any(sample_sizes > n):
+        raise ValueError("Sample sizes must be between 1 and len(values)")
+
+    if np.any(np.diff(sample_sizes) <= 0):
+        raise ValueError("Sample sizes must be strictly increasing")
+
+    means = running_mean(values)
+    errors = np.abs(means[sample_sizes - 1] - true_value)
+
+    return sample_sizes, errors
+
+
+# Variance reduction comparisons
+
+def compare_variance_reduction(
+    estimates: Mapping[str, Sequence[float] | np.ndarray],
+) -> dict[str, float]:
+    """
+    Compare the sample variance of repeated estimates from different methods.
+
+    Each mapping value should contain repeated estimates produced using
+    the corresponding simulation method.
+    """
+    if not estimates:
+        raise ValueError("At least one estimation method is required")
+
+    results = {}
+
+    for method, samples in estimates.items():
+        samples = _as_1d_array(samples, f"estimates[{method!r}]")
+
+        if len(samples) < 2:
+            raise ValueError(
+                f"Method {method!r} requires at least two estimates"
+            )
+
+        results[method] = float(np.var(samples, ddof=1))
+
+    return results
+
+
+# Simulation repeatability
+
+def check_repeatability(
+    results: Sequence[np.ndarray | float | int],
+    rtol: float = 1e-7,
+    atol: float = 1e-9,
+) -> bool:
+    """
+    Check whether repeated simulation results agree within tolerances.
+
+    The results should be generated using the same simulation settings
+    and random seed when deterministic repeatability is expected.
+    """
+    if len(results) < 2:
+        raise ValueError("At least two results are required")
+
+    if rtol < 0 or atol < 0:
+        raise ValueError("Tolerances must be non-negative")
+
+    reference = np.asarray(results[0], dtype=float)
+
+    if not np.all(np.isfinite(reference)):
+        raise ValueError("Results must contain only finite values")
+
+    for result in results[1:]:
+        current = np.asarray(result, dtype=float)
+
+        if not np.all(np.isfinite(current)):
+            raise ValueError("Results must contain only finite values")
+
+        if current.shape != reference.shape:
+            return False
+
+        if not np.allclose(
+            reference,
+            current,
+            rtol=rtol,
+            atol=atol,
+        ):
+            return False
+
+    return True
+
+
+# MCMC-specific diagnostics
+
+def gelman_rubin(chains: np.ndarray) -> float:
+    """
+    Calculate the classical Gelman-Rubin R-hat diagnostic.
+
+    Args:
+        chains: Array with shape (num_chains, num_samples).
+
+    Values close to 1 indicate agreement between and within chains.
+    This is the classical R-hat statistic, not the modern split-R-hat.
     """
     chains = np.asarray(chains, dtype=float)
+
     if chains.ndim != 2:
-        raise ValueError("chains must be a 2D array (num_chains, num_samples)")
-        
-    m, n = chains.shape
-    if m < 2 or n < 2:
-        raise ValueError("Require at least 2 chains and 2 samples per chain")
+        raise ValueError(
+            "chains must be a 2D array (num_chains, num_samples)"
+        )
+
+    if not np.all(np.isfinite(chains)):
+        raise ValueError("chains must contain only finite values")
+
+    num_chains, num_samples = chains.shape
+
+    if num_chains < 2 or num_samples < 2:
+        raise ValueError(
+            "Require at least 2 chains and 2 samples per chain"
+        )
 
     chain_means = np.mean(chains, axis=1)
-    overall_mean = np.mean(chain_means)
-    
-    # Between-chain variance (B)
-    B = n * np.var(chain_means, ddof=1)
-    
-    # Within-chain variance (W)
-    W = np.mean(np.var(chains, axis=1, ddof=1))
-    
-    # Handle the edge case where all chains are perfectly constant
-    if W == 0:
-        if B == 0:
-            # All chains are identical and constant -> perfectly converged
+
+    between_variance = (
+        num_samples * np.var(chain_means, ddof=1)
+    )
+
+    within_variance = np.mean(
+        np.var(chains, axis=1, ddof=1)
+    )
+
+    if within_variance == 0:
+        if between_variance == 0:
             return 1.0
-        else:
-            # Chains are stuck at different constant values -> failed to converge
-            return float("inf")
-            
-    # Estimated marginal posterior variance
-    var_hat = ((n - 1) / n) * W + (1 / n) * B
-    
-    return float(np.sqrt(var_hat / W))
+
+        return float("inf")
+
+    estimated_variance = (
+        ((num_samples - 1) / num_samples) * within_variance
+        + between_variance / num_samples
+    )
+
+    return float(np.sqrt(estimated_variance / within_variance))

@@ -11,7 +11,6 @@ from __future__ import annotations
 from typing import Callable
 
 import numpy as np
-from numpy.typing import NDArray
 
 from .base import (
     Array,
@@ -22,12 +21,58 @@ from .base import (
 )
 
 
-# Shared Utilities
+__all__ = [
+    "RandomSearch",
+    "GridSearch",
+    "NelderMead",
+    "SimulatedAnnealing",
+    "DifferentialEvolution",
+    "ParticleSwarmOptimisation",
+    "GeneticAlgorithm",
+    "PowellMethod",
+    "minimize_scalar_along_direction",
+    "PatternSearch",
+    "HookeJeeves",
+    "BayesianOptimisation",
+    "CMAES",
+]
+
+
+# ---------------------------------------------------------------------
+# Shared validation and result utilities
+# ---------------------------------------------------------------------
+
+def _positive_integer(value: int, name: str, minimum: int = 1) -> int:
+    if (
+        isinstance(value, (bool, np.bool_))
+        or not isinstance(value, (int, np.integer))
+        or value < minimum
+    ):
+        raise ValueError(f"{name} must be an integer >= {minimum}.")
+    return int(value)
+
+
+def _finite_scalar(value: float, name: str) -> float:
+    if isinstance(value, (bool, np.bool_)):
+        raise ValueError(f"{name} must be a finite real number.")
+
+    try:
+        result = float(value)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError(f"{name} must be a finite real number.") from exc
+
+    if not np.isfinite(result):
+        raise ValueError(f"{name} must be a finite real number.")
+
+    return result
+
 
 def _validate_initial_point(x0: Array) -> Array:
     """Validate and copy an initial parameter vector."""
-
-    x = np.asarray(x0, dtype=float)
+    try:
+        x = np.asarray(x0, dtype=float)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("x0 must contain real numeric values.") from exc
 
     if x.ndim != 1 or x.size == 0:
         raise ValueError("x0 must be a non-empty 1D array.")
@@ -43,9 +88,14 @@ def _validate_bounds(
     dimension: int,
 ) -> tuple[Array, Array]:
     """Validate lower and upper optimisation bounds."""
+    if not isinstance(bounds, (tuple, list)) or len(bounds) != 2:
+        raise ValueError("bounds must contain lower and upper bounds.")
 
-    lower = np.asarray(bounds[0], dtype=float)
-    upper = np.asarray(bounds[1], dtype=float)
+    try:
+        lower = np.asarray(bounds[0], dtype=float)
+        upper = np.asarray(bounds[1], dtype=float)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Bounds must contain real numeric values.") from exc
 
     if lower.ndim == 0:
         lower = np.full(dimension, lower.item())
@@ -62,7 +112,42 @@ def _validate_bounds(
     if np.any(lower >= upper):
         raise ValueError("Each lower bound must be below its upper bound.")
 
-    return lower, upper
+    return lower.copy(), upper.copy()
+
+
+def _bounds_dimension(bounds: tuple[Array, Array]) -> int:
+    """Infer dimension from vector bounds, or one from scalar bounds."""
+    if not isinstance(bounds, (tuple, list)) or len(bounds) != 2:
+        raise ValueError("bounds must contain lower and upper bounds.")
+
+    lower = np.asarray(bounds[0], dtype=float)
+    upper = np.asarray(bounds[1], dtype=float)
+
+    if lower.ndim == 0 and upper.ndim == 0:
+        return 1
+
+    if lower.ndim != 1 or upper.shape != lower.shape or lower.size == 0:
+        raise ValueError("Bounds must be matching non-empty vectors or scalars.")
+
+    return int(lower.size)
+
+
+def _evaluate_checked(objective: ObjectiveFunction, x: Array) -> float:
+    """Evaluate an objective and reject invalid return values."""
+    value = objective(np.asarray(x, dtype=float))
+
+    if isinstance(value, (bool, np.bool_)) or np.iscomplexobj(value):
+        raise ValueError("Objective must return a finite real scalar.")
+
+    try:
+        result = float(value)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError("Objective must return a finite real scalar.") from exc
+
+    if not np.isfinite(result):
+        raise ValueError("Objective returned a non-finite value.")
+
+    return result
 
 
 def _make_result(
@@ -74,23 +159,41 @@ def _make_result(
     message: str,
 ) -> OptimisationResult:
     """Create a standard optimisation result."""
-
     return OptimisationResult(
-        x=x,
-        fun=fun,
-        iterations=iteration,
-        converged=converged,
-        history=history,
+        x=np.asarray(x, dtype=float).copy(),
+        fun=float(fun),
+        iterations=int(iteration),
+        converged=bool(converged),
+        history=list(history),
         message=message,
     )
 
 
+def _validate_bounded_initial(
+    x0: Array | None,
+    lower: Array,
+    upper: Array,
+) -> Array | None:
+    if x0 is None:
+        return None
+
+    x = _validate_initial_point(x0)
+
+    if x.shape != lower.shape:
+        raise ValueError("x0 must match the bound dimensions.")
+
+    if np.any(x < lower) or np.any(x > upper):
+        raise ValueError("x0 must lie within bounds.")
+
+    return x
+
+
+# ---------------------------------------------------------------------
 # Random Search
+# ---------------------------------------------------------------------
 
 class RandomSearch(Optimiser):
-    """
-    Randomly samples candidate solutions within specified bounds.
-    """
+    """Randomly samples candidate solutions within specified bounds."""
 
     def __init__(
         self,
@@ -98,62 +201,49 @@ class RandomSearch(Optimiser):
         bounds: tuple[Array, Array],
         config: OptimisationConfig | None = None,
     ) -> None:
-
         super().__init__(objective, config)
-
         self.bounds = bounds
         self.rng = np.random.default_rng(self.config.seed)
 
     def minimise(self, x0: Array | None = None) -> OptimisationResult:
-
-        if x0 is None:
-            lower, upper = self.bounds
-            lower = np.asarray(lower, dtype=float)
-            upper = np.asarray(upper, dtype=float)
-
-            if lower.ndim != 1 or upper.shape != lower.shape:
-                raise ValueError("Bounds must be matching 1D arrays.")
-
-            dimension = len(lower)
-        else:
-            dimension = len(_validate_initial_point(x0))
-
+        dimension = (
+            len(_validate_initial_point(x0))
+            if x0 is not None
+            else _bounds_dimension(self.bounds)
+        )
         lower, upper = _validate_bounds(self.bounds, dimension)
+        initial = _validate_bounded_initial(x0, lower, upper)
 
-        best_x = None
-        best_value = float("inf")
+        best_x = initial.copy() if initial is not None else None
+        best_value = (
+            _evaluate_checked(self.objective, initial)
+            if initial is not None else float("inf")
+        )
         history = []
 
-        for iteration in range(self.config.max_iterations):
-
+        for _ in range(self.config.max_iterations):
             candidate = self.rng.uniform(lower, upper)
             value = self.evaluate(candidate)
-
             history.append(value)
 
             if value < best_value:
-                best_x = candidate.copy()
-                best_value = value
+                best_x, best_value = candidate.copy(), value
+
+        if best_x is None:
+            raise RuntimeError("Random search did not evaluate any candidates.")
 
         return _make_result(
-            best_x,
-            best_value,
-            self.config.max_iterations,
-            False,
-            history,
-            "Random search completed.",
+            best_x, best_value, self.config.max_iterations, False,
+            history, "Random search completed.",
         )
 
 
+# ---------------------------------------------------------------------
 # Grid Search
+# ---------------------------------------------------------------------
 
 class GridSearch(Optimiser):
-    """
-    Evaluates a regular grid of candidate solutions.
-
-    points_per_dimension controls the number of points
-    evaluated along each parameter dimension.
-    """
+    """Evaluates a regular grid of candidate solutions."""
 
     def __init__(
         self,
@@ -162,73 +252,45 @@ class GridSearch(Optimiser):
         points_per_dimension: int = 10,
         config: OptimisationConfig | None = None,
     ) -> None:
-
         super().__init__(objective, config)
-
-        if (
-            isinstance(points_per_dimension, bool)
-            or not isinstance(points_per_dimension, int)
-            or points_per_dimension < 2
-        ):
-            raise ValueError("points_per_dimension must be an integer >= 2.")
-
+        self.points_per_dimension = _positive_integer(
+            points_per_dimension, "points_per_dimension", 2
+        )
         self.bounds = bounds
-        self.points_per_dimension = points_per_dimension
 
     def minimise(self, x0: Array | None = None) -> OptimisationResult:
-
-        lower = np.asarray(self.bounds[0], dtype=float)
-        upper = np.asarray(self.bounds[1], dtype=float)
-
-        if lower.ndim != 1 or upper.shape != lower.shape:
-            raise ValueError("Bounds must be matching 1D arrays.")
-
-        lower, upper = _validate_bounds(self.bounds, len(lower))
+        dimension = _bounds_dimension(self.bounds)
+        lower, upper = _validate_bounds(self.bounds, dimension)
 
         axes = [
-            np.linspace(
-                lower[i],
-                upper[i],
-                self.points_per_dimension,
-            )
-            for i in range(len(lower))
+            np.linspace(lower[i], upper[i], self.points_per_dimension)
+            for i in range(dimension)
         ]
-
         grids = np.meshgrid(*axes, indexing="ij")
-        candidates = np.stack(
-            [grid.ravel() for grid in grids],
-            axis=-1,
-        )
+        candidates = np.stack([grid.ravel() for grid in grids], axis=-1)
 
         best_x = None
         best_value = float("inf")
         history = []
 
         for candidate in candidates:
-
             value = self.evaluate(candidate)
             history.append(value)
-
             if value < best_value:
-                best_x = candidate.copy()
-                best_value = value
+                best_x, best_value = candidate.copy(), value
 
         return _make_result(
-            best_x,
-            best_value,
-            len(candidates),
-            False,
-            history,
-            "Grid search completed.",
+            best_x, best_value, len(candidates), False,
+            history, "Grid search completed.",
         )
 
 
+# ---------------------------------------------------------------------
 # Nelder-Mead
+# ---------------------------------------------------------------------
 
 class NelderMead(Optimiser):
-    """
-    Nelder-Mead simplex optimisation.
-    """
+    """Nelder-Mead simplex optimisation."""
 
     def __init__(
         self,
@@ -239,56 +301,44 @@ class NelderMead(Optimiser):
         sigma: float = 0.5,
         config: OptimisationConfig | None = None,
     ) -> None:
-
         super().__init__(objective, config)
 
-        self.alpha = alpha
-        self.gamma = gamma
-        self.rho = rho
-        self.sigma = sigma
+        alpha = _finite_scalar(alpha, "alpha")
+        gamma = _finite_scalar(gamma, "gamma")
+        rho = _finite_scalar(rho, "rho")
+        sigma = _finite_scalar(sigma, "sigma")
 
         if alpha <= 0 or gamma <= 1:
             raise ValueError("Invalid reflection or expansion coefficients.")
-
         if not 0 < rho < 1 or not 0 < sigma < 1:
             raise ValueError("Invalid contraction or shrink coefficients.")
 
-    def minimise(self, x0: Array) -> OptimisationResult:
+        self.alpha, self.gamma = alpha, gamma
+        self.rho, self.sigma = rho, sigma
 
+    def minimise(self, x0: Array) -> OptimisationResult:
         x = _validate_initial_point(x0)
         dimension = len(x)
 
         simplex = [x.copy()]
-
         for i in range(dimension):
             point = x.copy()
             point[i] += 0.05 if point[i] == 0 else 0.05 * abs(point[i])
             simplex.append(point)
 
-        simplex = np.array(simplex)
+        simplex = np.asarray(simplex)
+        values = np.asarray([self.evaluate(p) for p in simplex])
         history = []
 
         for iteration in range(self.config.max_iterations):
-
-            values = np.array([
-                self.evaluate(point)
-                for point in simplex
-            ])
-
             order = np.argsort(values)
-            simplex = simplex[order]
-            values = values[order]
-
+            simplex, values = simplex[order], values[order]
             history.append(float(values[0]))
 
             if np.std(values) <= self.config.tolerance:
                 return _make_result(
-                    simplex[0],
-                    values[0],
-                    iteration,
-                    True,
-                    history,
-                    "Simplex convergence reached.",
+                    simplex[0], values[0], iteration, True,
+                    history, "Simplex convergence reached.",
                 )
 
             centroid = np.mean(simplex[:-1], axis=0)
@@ -299,55 +349,61 @@ class NelderMead(Optimiser):
 
             if values[0] <= reflected_value < values[-2]:
                 simplex[-1] = reflected
+                values[-1] = reflected_value
 
             elif reflected_value < values[0]:
-
                 expanded = centroid + self.gamma * (reflected - centroid)
+                expanded_value = self.evaluate(expanded)
 
-                if self.evaluate(expanded) < reflected_value:
-                    simplex[-1] = expanded
+                if expanded_value < reflected_value:
+                    simplex[-1], values[-1] = expanded, expanded_value
                 else:
-                    simplex[-1] = reflected
+                    simplex[-1], values[-1] = reflected, reflected_value
+
+            elif reflected_value < values[-1]:
+                # Outside contraction: reflected point is better than worst.
+                contracted = centroid + self.rho * (reflected - centroid)
+                contracted_value = self.evaluate(contracted)
+
+                if contracted_value <= reflected_value:
+                    simplex[-1], values[-1] = contracted, contracted_value
+                else:
+                    simplex[1:] = simplex[0] + self.sigma * (
+                        simplex[1:] - simplex[0]
+                    )
+                    values[1:] = [
+                        self.evaluate(point) for point in simplex[1:]
+                    ]
 
             else:
-
+                # Inside contraction: reflected point is no better than worst.
                 contracted = centroid + self.rho * (worst - centroid)
+                contracted_value = self.evaluate(contracted)
 
-                if self.evaluate(contracted) < values[-1]:
-                    simplex[-1] = contracted
-
+                if contracted_value < values[-1]:
+                    simplex[-1], values[-1] = contracted, contracted_value
                 else:
-                    simplex[1:] = (
-                        simplex[0]
-                        + self.sigma * (simplex[1:] - simplex[0])
+                    simplex[1:] = simplex[0] + self.sigma * (
+                        simplex[1:] - simplex[0]
                     )
+                    values[1:] = [
+                        self.evaluate(point) for point in simplex[1:]
+                    ]
 
-        best_index = np.argmin([
-            self.evaluate(point) for point in simplex
-        ])
-
-        best_x = simplex[best_index]
-        best_value = self.evaluate(best_x)
-
+        best_index = int(np.argmin(values))
         return _make_result(
-            best_x,
-            best_value,
-            self.config.max_iterations,
-            False,
-            history,
-            "Maximum iterations reached.",
+            simplex[best_index], values[best_index],
+            self.config.max_iterations, False,
+            history, "Maximum iterations reached.",
         )
 
 
+# ---------------------------------------------------------------------
 # Simulated Annealing
+# ---------------------------------------------------------------------
 
 class SimulatedAnnealing(Optimiser):
-    """
-    Simulated Annealing optimisation.
-
-    Uses a temperature-controlled acceptance probability
-    to occasionally accept worse solutions.
-    """
+    """Temperature-controlled stochastic optimisation."""
 
     def __init__(
         self,
@@ -357,83 +413,71 @@ class SimulatedAnnealing(Optimiser):
         step_size: float = 0.1,
         config: OptimisationConfig | None = None,
     ) -> None:
-
         super().__init__(objective, config)
 
-        if not np.isfinite(initial_temperature) or initial_temperature <= 0:
+        self.initial_temperature = _finite_scalar(
+            initial_temperature, "initial_temperature"
+        )
+        self.cooling_rate = _finite_scalar(cooling_rate, "cooling_rate")
+        self.step_size = _finite_scalar(step_size, "step_size")
+
+        if self.initial_temperature <= 0:
             raise ValueError("initial_temperature must be positive.")
-
-        if not 0 < cooling_rate < 1:
+        if not 0 < self.cooling_rate < 1:
             raise ValueError("cooling_rate must be between 0 and 1.")
-
-        if not np.isfinite(step_size) or step_size <= 0:
+        if self.step_size <= 0:
             raise ValueError("step_size must be positive.")
 
-        self.initial_temperature = initial_temperature
-        self.cooling_rate = cooling_rate
-        self.step_size = step_size
         self.rng = np.random.default_rng(self.config.seed)
 
     def minimise(self, x0: Array) -> OptimisationResult:
-
         x = _validate_initial_point(x0)
         current_value = self.evaluate(x)
-
-        best_x = x.copy()
-        best_value = current_value
-
+        best_x, best_value = x.copy(), current_value
         temperature = self.initial_temperature
         history = [current_value]
 
         for iteration in range(self.config.max_iterations):
-
             candidate = x + self.rng.normal(
-                scale=self.step_size,
-                size=x.shape,
+                scale=self.step_size, size=x.shape
             )
-
             candidate_value = self.evaluate(candidate)
             difference = candidate_value - current_value
 
-            if difference < 0 or self.rng.random() < np.exp(
-                -difference / temperature
-            ):
-                x = candidate
-                current_value = candidate_value
+            accept = difference < 0
+            if not accept:
+                probability = np.exp(
+                    -min(difference / temperature, 745.0)
+                )
+                accept = self.rng.random() < probability
+
+            if accept:
+                x, current_value = candidate, candidate_value
 
             if current_value < best_value:
-                best_x = x.copy()
-                best_value = current_value
+                best_x, best_value = x.copy(), current_value
 
             history.append(current_value)
             temperature *= self.cooling_rate
 
             if temperature <= self.config.tolerance:
                 return _make_result(
-                    best_x,
-                    best_value,
-                    iteration + 1,
-                    True,
-                    history,
-                    "Temperature threshold reached.",
+                    best_x, best_value, iteration + 1, True,
+                    history, "Temperature threshold reached.",
                 )
 
         return _make_result(
-            best_x,
-            best_value,
-            self.config.max_iterations,
-            False,
-            history,
-            "Maximum iterations reached.",
+            best_x, best_value, self.config.max_iterations, False,
+            history, "Maximum iterations reached.",
         )
 
 
+# ---------------------------------------------------------------------
 # Differential Evolution
+# ---------------------------------------------------------------------
 
 class DifferentialEvolution(Optimiser):
-    """
-    Population-based Differential Evolution optimisation.
-    """
+    """Population-based Differential Evolution."""
 
     def __init__(
         self,
@@ -444,121 +488,78 @@ class DifferentialEvolution(Optimiser):
         crossover: float = 0.7,
         config: OptimisationConfig | None = None,
     ) -> None:
-
         super().__init__(objective, config)
 
-        if population_size < 4:
-            raise ValueError("population_size must be at least 4.")
+        self.population_size = _positive_integer(
+            population_size, "population_size", 4
+        )
+        self.mutation = _finite_scalar(mutation, "mutation")
+        self.crossover = _finite_scalar(crossover, "crossover")
 
-        if not 0 < mutation <= 2:
+        if not 0 < self.mutation <= 2:
             raise ValueError("mutation must be in (0, 2].")
-
-        if not 0 <= crossover <= 1:
+        if not 0 <= self.crossover <= 1:
             raise ValueError("crossover must be in [0, 1].")
 
         self.bounds = bounds
-        self.population_size = population_size
-        self.mutation = mutation
-        self.crossover = crossover
-
         self.rng = np.random.default_rng(self.config.seed)
 
     def minimise(self, x0: Array | None = None) -> OptimisationResult:
-
-        lower = np.asarray(self.bounds[0], dtype=float)
-        upper = np.asarray(self.bounds[1], dtype=float)
-
-        if lower.ndim != 1 or upper.shape != lower.shape:
-            raise ValueError("Bounds must be matching 1D arrays.")
-
-        lower, upper = _validate_bounds(self.bounds, len(lower))
-
-        dimension = len(lower)
+        dimension = _bounds_dimension(self.bounds)
+        lower, upper = _validate_bounds(self.bounds, dimension)
+        initial = _validate_bounded_initial(x0, lower, upper)
 
         population = self.rng.uniform(
-            lower,
-            upper,
-            size=(self.population_size, dimension),
+            lower, upper, size=(self.population_size, dimension)
         )
-
-        if x0 is not None:
-            initial = _validate_initial_point(x0)
-
-            if initial.shape != (dimension,):
-                raise ValueError("x0 must match the bound dimensions.")
-
-            if np.any(initial < lower) or np.any(initial > upper):
-                raise ValueError("x0 must lie within bounds.")
-
+        if initial is not None:
             population[0] = initial
 
-        fitness = np.array([
-            self.evaluate(individual)
-            for individual in population
-        ])
-
+        fitness = np.asarray([self.evaluate(p) for p in population])
         history = []
 
         for iteration in range(self.config.max_iterations):
-
             for i in range(self.population_size):
-
                 choices = np.delete(np.arange(self.population_size), i)
+                a, b, c = self.rng.choice(choices, size=3, replace=False)
 
-                a, b, c = self.rng.choice(
-                    choices,
-                    size=3,
-                    replace=False,
+                mutant = population[a] + self.mutation * (
+                    population[b] - population[c]
                 )
-
-                mutant = (
-                    population[a]
-                    + self.mutation * (population[b] - population[c])
-                )
-
                 mutant = np.clip(mutant, lower, upper)
 
                 mask = self.rng.random(dimension) < self.crossover
                 mask[self.rng.integers(dimension)] = True
-
                 trial = np.where(mask, mutant, population[i])
                 trial_value = self.evaluate(trial)
 
                 if trial_value < fitness[i]:
-                    population[i] = trial
-                    fitness[i] = trial_value
+                    population[i], fitness[i] = trial, trial_value
 
-            best_index = np.argmin(fitness)
+            best_index = int(np.argmin(fitness))
             history.append(float(fitness[best_index]))
 
             if np.std(fitness) <= self.config.tolerance:
                 return _make_result(
-                    population[best_index],
-                    fitness[best_index],
-                    iteration + 1,
-                    True,
-                    history,
+                    population[best_index], fitness[best_index],
+                    iteration + 1, True, history,
                     "Population convergence reached.",
                 )
 
-        best_index = np.argmin(fitness)
-
+        best_index = int(np.argmin(fitness))
         return _make_result(
-            population[best_index],
-            fitness[best_index],
-            self.config.max_iterations,
-            False,
-            history,
-            "Maximum iterations reached.",
+            population[best_index], fitness[best_index],
+            self.config.max_iterations, False,
+            history, "Maximum iterations reached.",
         )
 
 
+# ---------------------------------------------------------------------
 # Particle Swarm Optimisation
+# ---------------------------------------------------------------------
 
 class ParticleSwarmOptimisation(Optimiser):
-    """
-    Particle Swarm Optimisation (PSO).
-    """
+    """Particle Swarm Optimisation."""
 
     def __init__(
         self,
@@ -570,72 +571,44 @@ class ParticleSwarmOptimisation(Optimiser):
         social: float = 1.5,
         config: OptimisationConfig | None = None,
     ) -> None:
-
         super().__init__(objective, config)
 
-        if population_size < 2:
-            raise ValueError("population_size must be at least 2.")
+        self.population_size = _positive_integer(
+            population_size, "population_size", 2
+        )
+        self.inertia = _finite_scalar(inertia, "inertia")
+        self.cognitive = _finite_scalar(cognitive, "cognitive")
+        self.social = _finite_scalar(social, "social")
 
-        if not np.all(np.isfinite([inertia, cognitive, social])):
-            raise ValueError("PSO coefficients must be finite.")
-
-        if inertia < 0 or cognitive < 0 or social < 0:
+        if min(self.inertia, self.cognitive, self.social) < 0:
             raise ValueError("PSO coefficients must be non-negative.")
 
         self.bounds = bounds
-        self.population_size = population_size
-        self.inertia = inertia
-        self.cognitive = cognitive
-        self.social = social
-
         self.rng = np.random.default_rng(self.config.seed)
 
     def minimise(self, x0: Array | None = None) -> OptimisationResult:
-
-        lower = np.asarray(self.bounds[0], dtype=float)
-        upper = np.asarray(self.bounds[1], dtype=float)
-
-        if lower.ndim != 1 or upper.shape != lower.shape:
-            raise ValueError("Bounds must be matching 1D arrays.")
-
-        lower, upper = _validate_bounds(self.bounds, len(lower))
-
-        dimension = len(lower)
+        dimension = _bounds_dimension(self.bounds)
+        lower, upper = _validate_bounds(self.bounds, dimension)
+        initial = _validate_bounded_initial(x0, lower, upper)
 
         positions = self.rng.uniform(
-            lower,
-            upper,
-            size=(self.population_size, dimension),
+            lower, upper, size=(self.population_size, dimension)
         )
-
-        if x0 is not None:
-            initial = _validate_initial_point(x0)
-
-            if initial.shape != (dimension,):
-                raise ValueError("x0 must match the bound dimensions.")
-
-            if np.any(initial < lower) or np.any(initial > upper):
-                raise ValueError("x0 must lie within bounds.")
-
+        if initial is not None:
             positions[0] = initial
 
         velocities = np.zeros_like(positions)
-
         personal_best = positions.copy()
-
-        personal_values = np.array([
-            self.evaluate(position)
-            for position in positions
+        personal_values = np.asarray([
+            self.evaluate(p) for p in positions
         ])
 
-        global_index = np.argmin(personal_values)
+        global_index = int(np.argmin(personal_values))
         global_best = personal_best[global_index].copy()
-        global_value = personal_values[global_index]
-
+        global_value = float(personal_values[global_index])
         history = []
 
         for iteration in range(self.config.max_iterations):
-
             r1 = self.rng.random(positions.shape)
             r2 = self.rng.random(positions.shape)
 
@@ -645,11 +618,9 @@ class ParticleSwarmOptimisation(Optimiser):
                 + self.social * r2 * (global_best - positions)
             )
 
-            positions += velocities
-            positions = np.clip(positions, lower, upper)
+            positions = np.clip(positions + velocities, lower, upper)
 
             for i in range(self.population_size):
-
                 value = self.evaluate(positions[i])
 
                 if value < personal_values[i]:
@@ -660,37 +631,26 @@ class ParticleSwarmOptimisation(Optimiser):
                     global_best = positions[i].copy()
                     global_value = value
 
-            history.append(float(global_value))
+            history.append(global_value)
 
             if np.std(personal_values) <= self.config.tolerance:
                 return _make_result(
-                    global_best,
-                    global_value,
-                    iteration + 1,
-                    True,
-                    history,
-                    "Swarm convergence reached.",
+                    global_best, global_value, iteration + 1, True,
+                    history, "Swarm convergence reached.",
                 )
 
         return _make_result(
-            global_best,
-            global_value,
-            self.config.max_iterations,
-            False,
-            history,
-            "Maximum iterations reached.",
+            global_best, global_value, self.config.max_iterations, False,
+            history, "Maximum iterations reached.",
         )
 
 
+# ---------------------------------------------------------------------
 # Genetic Algorithm
+# ---------------------------------------------------------------------
 
 class GeneticAlgorithm(Optimiser):
-    """
-    Basic real-valued Genetic Algorithm.
-
-    Uses tournament selection, arithmetic crossover and
-    Gaussian mutation.
-    """
+    """Basic real-valued Genetic Algorithm."""
 
     def __init__(
         self,
@@ -701,190 +661,98 @@ class GeneticAlgorithm(Optimiser):
         mutation_scale: float = 0.1,
         config: OptimisationConfig | None = None,
     ) -> None:
-
         super().__init__(objective, config)
 
-        if population_size < 2:
-            raise ValueError("population_size must be at least 2.")
+        self.population_size = _positive_integer(
+            population_size, "population_size", 2
+        )
+        self.mutation_rate = _finite_scalar(
+            mutation_rate, "mutation_rate"
+        )
+        self.mutation_scale = _finite_scalar(
+            mutation_scale, "mutation_scale"
+        )
 
-        if not 0 <= mutation_rate <= 1:
+        if not 0 <= self.mutation_rate <= 1:
             raise ValueError("mutation_rate must be in [0, 1].")
-
-        if not np.isfinite(mutation_scale) or mutation_scale < 0:
+        if self.mutation_scale < 0:
             raise ValueError("mutation_scale must be non-negative.")
 
         self.bounds = bounds
-        self.population_size = population_size
-        self.mutation_rate = mutation_rate
-        self.mutation_scale = mutation_scale
-
         self.rng = np.random.default_rng(self.config.seed)
 
     def minimise(self, x0: Array | None = None) -> OptimisationResult:
-
-        lower = np.asarray(self.bounds[0], dtype=float)
-        upper = np.asarray(self.bounds[1], dtype=float)
-
-        if lower.ndim != 1 or upper.shape != lower.shape:
-            raise ValueError("Bounds must be matching 1D arrays.")
-
-        lower, upper = _validate_bounds(self.bounds, len(lower))
-
-        dimension = len(lower)
+        dimension = _bounds_dimension(self.bounds)
+        lower, upper = _validate_bounds(self.bounds, dimension)
+        initial = _validate_bounded_initial(x0, lower, upper)
 
         population = self.rng.uniform(
-            lower,
-            upper,
-            size=(self.population_size, dimension),
+            lower, upper, size=(self.population_size, dimension)
         )
-
-        if x0 is not None:
-            initial = _validate_initial_point(x0)
-
-            if initial.shape != (dimension,):
-                raise ValueError("x0 must match the bound dimensions.")
-
-            if np.any(initial < lower) or np.any(initial > upper):
-                raise ValueError("x0 must lie within bounds.")
-
+        if initial is not None:
             population[0] = initial
 
         history = []
+        best_x = population[0].copy()
+        best_value = float("inf")
 
         for iteration in range(self.config.max_iterations):
+            fitness = np.asarray([self.evaluate(p) for p in population])
+            best_index = int(np.argmin(fitness))
+            generation_best = float(fitness[best_index])
 
-            fitness = np.array([
-                self.evaluate(individual)
-                for individual in population
-            ])
+            if generation_best < best_value:
+                best_x = population[best_index].copy()
+                best_value = generation_best
 
-            best_index = np.argmin(fitness)
-            best = population[best_index].copy()
-            best_value = fitness[best_index]
-
-            history.append(float(best_value))
-
-            new_population = [best.copy()]
+            history.append(best_value)
+            new_population = [best_x.copy()]
 
             while len(new_population) < self.population_size:
-
                 contestants = self.rng.integers(
-                    self.population_size,
-                    size=3,
+                    self.population_size, size=3
                 )
-
                 parent_a = population[
                     contestants[np.argmin(fitness[contestants])]
                 ]
 
                 contestants = self.rng.integers(
-                    self.population_size,
-                    size=3,
+                    self.population_size, size=3
                 )
-
                 parent_b = population[
                     contestants[np.argmin(fitness[contestants])]
                 ]
 
                 mixing = self.rng.random(dimension)
-
                 child = mixing * parent_a + (1 - mixing) * parent_b
 
-                mutation_mask = self.rng.random(dimension) < self.mutation_rate
-
+                mask = self.rng.random(dimension) < self.mutation_rate
                 mutation = self.rng.normal(
                     scale=self.mutation_scale * (upper - lower),
                     size=dimension,
                 )
-
-                child += mutation_mask * mutation
-                child = np.clip(child, lower, upper)
-
+                child = np.clip(child + mask * mutation, lower, upper)
                 new_population.append(child)
 
-            population = np.array(new_population)
+            population = np.asarray(new_population)
 
-            if len(history) > 1:
-                if abs(history[-1] - history[-2]) <= self.config.tolerance:
-                    return _make_result(
-                        best,
-                        best_value,
-                        iteration + 1,
-                        True,
-                        history,
-                        "Objective improvement tolerance reached.",
-                    )
-
-        fitness = np.array([
-            self.evaluate(individual)
-            for individual in population
-        ])
-
-        best_index = np.argmin(fitness)
-
-        return _make_result(
-            population[best_index],
-            fitness[best_index],
-            self.config.max_iterations,
-            False,
-            history,
-            "Maximum iterations reached.",
-        )
-
-
-# Powell's Method
-
-class PowellMethod(Optimiser):
-    """
-    Powell's derivative-free direction-set method.
-
-    Performs coordinate line searches without requiring gradients.
-    """
-
-    def minimise(self, x0: Array) -> OptimisationResult:
-
-        x = _validate_initial_point(x0)
-        dimension = len(x)
-
-        directions = np.eye(dimension)
-        history = []
-
-        for iteration in range(self.config.max_iterations):
-
-            previous_value = self.evaluate(x)
-
-            for direction in directions:
-
-                result = minimize_scalar_along_direction(
-                    self.objective,
-                    x,
-                    direction,
-                )
-
-                x = result[0]
-
-            current_value = self.evaluate(x)
-            history.append(current_value)
-
-            if abs(previous_value - current_value) <= self.config.tolerance:
+            if len(history) > 1 and abs(
+                history[-1] - history[-2]
+            ) <= self.config.tolerance:
                 return _make_result(
-                    x,
-                    current_value,
-                    iteration + 1,
-                    True,
-                    history,
-                    "Objective improvement tolerance reached.",
+                    best_x, best_value, iteration + 1, True,
+                    history, "Objective improvement tolerance reached.",
                 )
 
         return _make_result(
-            x,
-            self.evaluate(x),
-            self.config.max_iterations,
-            False,
-            history,
-            "Maximum iterations reached.",
+            best_x, best_value, self.config.max_iterations, False,
+            history, "Maximum iterations reached.",
         )
 
+
+# ---------------------------------------------------------------------
+# Powell's Method and scalar line search
+# ---------------------------------------------------------------------
 
 def minimize_scalar_along_direction(
     objective: ObjectiveFunction,
@@ -893,64 +761,92 @@ def minimize_scalar_along_direction(
     step: float = 1.0,
     iterations: int = 40,
 ) -> tuple[Array, float]:
-    """
-    Golden-section line search along a direction.
-    """
-
-    direction = np.asarray(direction, dtype=float)
+    """Golden-section line search along a direction."""
+    x = _validate_initial_point(x)
+    direction = _validate_initial_point(direction)
 
     if direction.shape != x.shape:
         raise ValueError("Direction must match x shape.")
-
-    if not np.all(np.isfinite(direction)):
-        raise ValueError("Direction must be finite.")
-
     if np.linalg.norm(direction) == 0:
         raise ValueError("Direction must be non-zero.")
 
-    lower = -step
-    upper = step
+    step = _finite_scalar(step, "step")
+    if step <= 0:
+        raise ValueError("step must be positive and finite.")
 
-    ratio = (np.sqrt(5) - 1) / 2
+    iterations = _positive_integer(iterations, "iterations")
+
+    lower, upper = -step, step
+    ratio = (np.sqrt(5.0) - 1.0) / 2.0
 
     left = upper - ratio * (upper - lower)
     right = lower + ratio * (upper - lower)
 
-    f_left = objective(x + left * direction)
-    f_right = objective(x + right * direction)
+    f_left = _evaluate_checked(objective, x + left * direction)
+    f_right = _evaluate_checked(objective, x + right * direction)
 
     for _ in range(iterations):
-
-        if f_left < f_right:
-
-            upper = right
-            right = left
-            f_right = f_left
-
+        if f_left <= f_right:
+            upper, right, f_right = right, left, f_left
             left = upper - ratio * (upper - lower)
-            f_left = objective(x + left * direction)
-
+            f_left = _evaluate_checked(objective, x + left * direction)
         else:
-
-            lower = left
-            left = right
-            f_left = f_right
-
+            lower, left, f_left = left, right, f_right
             right = lower + ratio * (upper - lower)
-            f_right = objective(x + right * direction)
+            f_right = _evaluate_checked(objective, x + right * direction)
 
-    best_step = (lower + upper) / 2
+    best_step = (lower + upper) / 2.0
     result = x + best_step * direction
+    result_value = _evaluate_checked(objective, result)
 
-    return result, float(objective(result))
+    # Reuse the best already evaluated point if it is better.
+    if f_left < result_value:
+        result, result_value = x + left * direction, f_left
+    if f_right < result_value:
+        result, result_value = x + right * direction, f_right
+
+    return result.copy(), float(result_value)
 
 
+class PowellMethod(Optimiser):
+    """Powell's derivative-free direction-set method."""
+
+    def minimise(self, x0: Array) -> OptimisationResult:
+        x = _validate_initial_point(x0)
+        dimension = len(x)
+        directions = np.eye(dimension)
+        history = []
+
+        current_value = self.evaluate(x)
+
+        for iteration in range(self.config.max_iterations):
+            previous_value = current_value
+
+            for direction in directions:
+                x, current_value = minimize_scalar_along_direction(
+                    self.objective, x, direction
+                )
+
+            history.append(current_value)
+
+            if abs(previous_value - current_value) <= self.config.tolerance:
+                return _make_result(
+                    x, current_value, iteration + 1, True,
+                    history, "Objective improvement tolerance reached.",
+                )
+
+        return _make_result(
+            x, current_value, self.config.max_iterations, False,
+            history, "Maximum iterations reached.",
+        )
+
+
+# ---------------------------------------------------------------------
 # Pattern Search
+# ---------------------------------------------------------------------
 
 class PatternSearch(Optimiser):
-    """
-    Pattern Search derivative-free optimisation.
-    """
+    """Pattern Search derivative-free optimisation."""
 
     def __init__(
         self,
@@ -959,42 +855,32 @@ class PatternSearch(Optimiser):
         reduction: float = 0.5,
         config: OptimisationConfig | None = None,
     ) -> None:
-
         super().__init__(objective, config)
+        self.step_size = _finite_scalar(step_size, "step_size")
+        self.reduction = _finite_scalar(reduction, "reduction")
 
-        if not np.isfinite(step_size) or step_size <= 0:
+        if self.step_size <= 0:
             raise ValueError("step_size must be positive.")
-
-        if not 0 < reduction < 1:
+        if not 0 < self.reduction < 1:
             raise ValueError("reduction must be between 0 and 1.")
 
-        self.step_size = step_size
-        self.reduction = reduction
-
     def minimise(self, x0: Array) -> OptimisationResult:
-
         x = _validate_initial_point(x0)
         step = self.step_size
-
         best_value = self.evaluate(x)
         history = [best_value]
 
         for iteration in range(self.config.max_iterations):
-
             improved = False
 
             for i in range(len(x)):
-
                 for sign in (-1, 1):
-
                     candidate = x.copy()
                     candidate[i] += sign * step
-
                     value = self.evaluate(candidate)
 
                     if value < best_value:
-                        x = candidate
-                        best_value = value
+                        x, best_value = candidate, value
                         improved = True
 
             history.append(best_value)
@@ -1004,32 +890,22 @@ class PatternSearch(Optimiser):
 
             if step <= self.config.tolerance:
                 return _make_result(
-                    x,
-                    best_value,
-                    iteration + 1,
-                    True,
-                    history,
-                    "Search step tolerance reached.",
+                    x, best_value, iteration + 1, True,
+                    history, "Search step tolerance reached.",
                 )
 
         return _make_result(
-            x,
-            best_value,
-            self.config.max_iterations,
-            False,
-            history,
-            "Maximum iterations reached.",
+            x, best_value, self.config.max_iterations, False,
+            history, "Maximum iterations reached.",
         )
 
 
+# ---------------------------------------------------------------------
 # Hooke-Jeeves Search
+# ---------------------------------------------------------------------
 
 class HookeJeeves(Optimiser):
-    """
-    Hooke-Jeeves pattern search.
-
-    Alternates exploratory moves with pattern moves.
-    """
+    """Hooke-Jeeves pattern search."""
 
     def __init__(
         self,
@@ -1038,53 +914,43 @@ class HookeJeeves(Optimiser):
         reduction: float = 0.5,
         config: OptimisationConfig | None = None,
     ) -> None:
-
         super().__init__(objective, config)
+        self.step_size = _finite_scalar(step_size, "step_size")
+        self.reduction = _finite_scalar(reduction, "reduction")
 
-        if not np.isfinite(step_size) or step_size <= 0:
+        if self.step_size <= 0:
             raise ValueError("step_size must be positive.")
-
-        if not 0 < reduction < 1:
+        if not 0 < self.reduction < 1:
             raise ValueError("reduction must be between 0 and 1.")
 
-        self.step_size = step_size
-        self.reduction = reduction
-
     def minimise(self, x0: Array) -> OptimisationResult:
-
         x = _validate_initial_point(x0)
         step = self.step_size
-
         best_value = self.evaluate(x)
         history = [best_value]
 
         for iteration in range(self.config.max_iterations):
-
             candidate = x.copy()
+            candidate_value = best_value
 
+            # Exploratory moves.
             for i in range(len(x)):
-
                 for sign in (-1, 1):
-
                     trial = candidate.copy()
                     trial[i] += sign * step
+                    trial_value = self.evaluate(trial)
 
-                    if self.evaluate(trial) < self.evaluate(candidate):
-                        candidate = trial
-
-            candidate_value = self.evaluate(candidate)
+                    if trial_value < candidate_value:
+                        candidate, candidate_value = trial, trial_value
 
             if candidate_value < best_value:
-
                 pattern = candidate + (candidate - x)
+                pattern_value = self.evaluate(pattern)
 
-                if self.evaluate(pattern) < candidate_value:
-                    x = pattern
-                    best_value = self.evaluate(pattern)
+                if pattern_value < candidate_value:
+                    x, best_value = pattern, pattern_value
                 else:
-                    x = candidate
-                    best_value = candidate_value
-
+                    x, best_value = candidate, candidate_value
             else:
                 step *= self.reduction
 
@@ -1092,37 +958,22 @@ class HookeJeeves(Optimiser):
 
             if step <= self.config.tolerance:
                 return _make_result(
-                    x,
-                    best_value,
-                    iteration + 1,
-                    True,
-                    history,
-                    "Search step tolerance reached.",
+                    x, best_value, iteration + 1, True,
+                    history, "Search step tolerance reached.",
                 )
 
         return _make_result(
-            x,
-            best_value,
-            self.config.max_iterations,
-            False,
-            history,
-            "Maximum iterations reached.",
+            x, best_value, self.config.max_iterations, False,
+            history, "Maximum iterations reached.",
         )
 
 
+# ---------------------------------------------------------------------
 # Bayesian Optimisation
-
-# Bayesian Optimisation
+# ---------------------------------------------------------------------
 
 class BayesianOptimisation(Optimiser):
-    """
-    Bayesian optimisation using a NumPy-only Gaussian Process.
-
-    Uses a Matérn 5/2 kernel and a Lower Confidence Bound
-    acquisition function.
-
-    No scikit-learn dependency is required.
-    """
+    """NumPy-only Gaussian Process Bayesian optimisation."""
 
     def __init__(
         self,
@@ -1132,50 +983,26 @@ class BayesianOptimisation(Optimiser):
         candidate_count: int = 1000,
         config: OptimisationConfig | None = None,
     ) -> None:
-
         super().__init__(objective, config)
-
-        if (
-            isinstance(initial_points, bool)
-            or not isinstance(initial_points, int)
-            or initial_points < 1
-        ):
-            raise ValueError("initial_points must be an integer >= 1.")
-
-        if (
-            isinstance(candidate_count, bool)
-            or not isinstance(candidate_count, int)
-            or candidate_count < 1
-        ):
-            raise ValueError("candidate_count must be an integer >= 1.")
-
+        self.initial_points = _positive_integer(
+            initial_points, "initial_points"
+        )
+        self.candidate_count = _positive_integer(
+            candidate_count, "candidate_count"
+        )
         self.bounds = bounds
-        self.initial_points = initial_points
-        self.candidate_count = candidate_count
-
         self.rng = np.random.default_rng(self.config.seed)
 
     @staticmethod
-    def _matern_kernel(
-        x1: Array,
-        x2: Array,
-    ) -> Array:
-        """
-        Calculate a Matérn 5/2 covariance matrix.
-
-        Inputs are expected to be scaled to the range [0, 1].
-        """
-
-        differences = x1[:, np.newaxis, :] - x2[np.newaxis, :, :]
+    def _matern_kernel(x1: Array, x2: Array) -> Array:
+        """Calculate a Matérn 5/2 covariance matrix."""
+        differences = x1[:, None, :] - x2[None, :, :]
         distances = np.sqrt(np.sum(differences**2, axis=2))
-
-        root_five_distance = np.sqrt(5.0) * distances
+        scaled = np.sqrt(5.0) * distances
 
         return (
-            1.0
-            + root_five_distance
-            + (5.0 / 3.0) * distances**2
-        ) * np.exp(-root_five_distance)
+            1.0 + scaled + (5.0 / 3.0) * distances**2
+        ) * np.exp(-scaled)
 
     def _predict(
         self,
@@ -1183,330 +1010,180 @@ class BayesianOptimisation(Optimiser):
         training_values: Array,
         prediction_points: Array,
     ) -> tuple[Array, Array]:
-        """
-        Fit the Gaussian Process and predict mean and standard deviation.
-
-        The Cholesky decomposition is used to solve the covariance
-        system without requiring an external optimisation library.
-        """
-
+        """Predict Gaussian Process mean and standard deviation."""
         value_mean = float(np.mean(training_values))
         value_scale = float(np.std(training_values))
-
         if value_scale < 1e-12:
             value_scale = 1.0
 
-        normalised_values = (
-            training_values - value_mean
-        ) / value_scale
+        normalised = (training_values - value_mean) / value_scale
+        covariance = self._matern_kernel(training_points, training_points)
 
-        covariance = self._matern_kernel(
-            training_points,
-            training_points,
-        )
-
-        # Small diagonal term improves numerical stability.
         noise = 1e-8
-        covariance += noise * np.eye(len(training_points))
+        identity = np.eye(len(training_points))
+        cholesky = None
 
-        try:
-            cholesky = np.linalg.cholesky(covariance)
-        except np.linalg.LinAlgError as exc:
-            raise RuntimeError(
-                "Gaussian Process covariance decomposition failed."
-            ) from exc
+        # Escalating jitter handles near-singular covariance matrices.
+        for multiplier in (1.0, 10.0, 100.0, 1000.0):
+            try:
+                cholesky = np.linalg.cholesky(
+                    covariance + noise * multiplier * identity
+                )
+                break
+            except np.linalg.LinAlgError:
+                continue
 
-        intermediate = np.linalg.solve(
-            cholesky,
-            normalised_values,
-        )
+        if cholesky is None:
+            raise RuntimeError("Gaussian Process covariance decomposition failed.")
 
-        weights = np.linalg.solve(
-            cholesky.T,
-            intermediate,
-        )
+        intermediate = np.linalg.solve(cholesky, normalised)
+        weights = np.linalg.solve(cholesky.T, intermediate)
 
-        cross_covariance = self._matern_kernel(
-            prediction_points,
-            training_points,
-        )
+        cross = self._matern_kernel(prediction_points, training_points)
+        predicted_mean = cross @ weights
+        projected = np.linalg.solve(cholesky, cross.T)
 
-        predicted_mean = cross_covariance @ weights
-
-        projected = np.linalg.solve(
-            cholesky,
-            cross_covariance.T,
-        )
-
-        predicted_variance = (
-            1.0 - np.sum(projected**2, axis=0)
-        )
-
-        predicted_variance = np.maximum(
-            predicted_variance,
-            0.0,
-        )
-
-        predicted_mean = (
-            predicted_mean * value_scale + value_mean
-        )
-
-        predicted_std = (
-            np.sqrt(predicted_variance) * value_scale
-        )
+        variance = np.maximum(1.0 - np.sum(projected**2, axis=0), 0.0)
+        predicted_mean = predicted_mean * value_scale + value_mean
+        predicted_std = np.sqrt(variance) * value_scale
 
         return predicted_mean, predicted_std
 
-    def minimise(
-        self,
-        x0: Array | None = None,
-    ) -> OptimisationResult:
-
-        lower = np.asarray(self.bounds[0], dtype=float)
-        upper = np.asarray(self.bounds[1], dtype=float)
-
-        if lower.ndim != 1 or upper.shape != lower.shape:
-            raise ValueError("Bounds must be matching 1D arrays.")
-
-        lower, upper = _validate_bounds(
-            self.bounds,
-            len(lower),
-        )
-
-        dimension = len(lower)
+    def minimise(self, x0: Array | None = None) -> OptimisationResult:
+        dimension = _bounds_dimension(self.bounds)
+        lower, upper = _validate_bounds(self.bounds, dimension)
+        initial = _validate_bounded_initial(x0, lower, upper)
 
         candidates = self.rng.uniform(
-            lower,
-            upper,
-            size=(self.initial_points, dimension),
+            lower, upper, size=(self.initial_points, dimension)
         )
-
-        if x0 is not None:
-            initial = _validate_initial_point(x0)
-
-            if initial.shape != (dimension,):
-                raise ValueError("x0 must match the bound dimensions.")
-
-            if np.any(initial < lower) or np.any(initial > upper):
-                raise ValueError("x0 must lie within bounds.")
-
+        if initial is not None:
             candidates[0] = initial
 
-        values = np.array([
-            self.evaluate(point)
-            for point in candidates
-        ])
-
+        values = np.asarray([self.evaluate(p) for p in candidates])
         history = list(values)
 
-        # Scale inputs to [0, 1] so different parameter ranges
-        # do not distort the Gaussian Process distance calculation.
-        scaled_candidates = (
-            candidates - lower
-        ) / (upper - lower)
+        scaled = (candidates - lower) / (upper - lower)
 
-        for iteration in range(self.config.max_iterations):
-
+        for _ in range(self.config.max_iterations):
             search_points = self.rng.uniform(
-                0.0,
-                1.0,
-                size=(self.candidate_count, dimension),
+                0.0, 1.0, size=(self.candidate_count, dimension)
             )
-
-            mean, std = self._predict(
-                scaled_candidates,
-                values,
-                search_points,
-            )
-
-            # Lower Confidence Bound:
-            # lower values favour promising areas,
-            # while uncertainty encourages exploration.
+            mean, std = self._predict(scaled, values, search_points)
             acquisition = mean - 2.0 * std
-
-            next_scaled_point = search_points[
-                np.argmin(acquisition)
-            ]
-
-            next_point = (
-                lower
-                + next_scaled_point * (upper - lower)
-            )
-
+            next_scaled = search_points[int(np.argmin(acquisition))]
+            next_point = lower + next_scaled * (upper - lower)
             next_value = self.evaluate(next_point)
 
-            candidates = np.vstack([
-                candidates,
-                next_point,
-            ])
-
-            scaled_candidates = np.vstack([
-                scaled_candidates,
-                next_scaled_point,
-            ])
-
+            candidates = np.vstack((candidates, next_point))
+            scaled = np.vstack((scaled, next_scaled))
             values = np.append(values, next_value)
             history.append(float(next_value))
 
         best_index = int(np.argmin(values))
-
         return _make_result(
-            candidates[best_index],
-            float(values[best_index]),
-            self.config.max_iterations,
-            False,
-            history,
-            "Bayesian optimisation completed.",
+            candidates[best_index], values[best_index],
+            self.config.max_iterations, False,
+            history, "Bayesian optimisation completed.",
         )
 
 
+# ---------------------------------------------------------------------
 # CMA-ES
-
-# CMA-ES
+# ---------------------------------------------------------------------
 
 class CMAES(Optimiser):
     """
     Covariance Matrix Adaptation Evolution Strategy.
 
-    NumPy-only implementation.
-
-    Adapts the mean, step size and covariance matrix of a
-    population of candidate solutions to search for a minimum.
-
-    No external CMA-ES package is required.
+    NumPy-only implementation with covariance and step-size safeguards.
     """
 
     def minimise(self, x0: Array) -> OptimisationResult:
-
         mean = _validate_initial_point(x0)
         dimension = len(mean)
 
-        # Population size and number of selected parents.
         population_size = 4 + int(3 * np.log(dimension))
         parent_count = population_size // 2
 
-        # Logarithmic recombination weights.
-        weights = np.log(
-            parent_count + 0.5
-        ) - np.log(
+        weights = np.log(parent_count + 0.5) - np.log(
             np.arange(1, parent_count + 1)
         )
-
         weights /= np.sum(weights)
+        effective_count = 1.0 / np.sum(weights**2)
 
-        effective_parent_count = 1.0 / np.sum(weights**2)
-
-        # Strategy adaptation parameters.
-        c_sigma = (
-            effective_parent_count + 2
-        ) / (
-            dimension + effective_parent_count + 5
+        c_sigma = (effective_count + 2.0) / (
+            dimension + effective_count + 5.0
         )
-
         d_sigma = (
             1.0
             + 2.0 * max(
                 0.0,
-                np.sqrt(
-                    (effective_parent_count - 1)
-                    / (dimension + 1)
-                ) - 1.0,
+                np.sqrt((effective_count - 1.0) / (dimension + 1.0)) - 1.0,
             )
             + c_sigma
         )
-
         c_c = (
-            4.0 + effective_parent_count / dimension
+            4.0 + effective_count / dimension
         ) / (
-            dimension + 4.0
-            + 2.0 * effective_parent_count / dimension
+            dimension + 4.0 + 2.0 * effective_count / dimension
+        )
+        c1 = 2.0 / ((dimension + 1.3)**2 + effective_count)
+
+        # The positive-part safeguard prevents negative covariance weights,
+        # particularly in low dimensions.
+        c_mu_raw = (
+            2.0 * (effective_count - 2.0 + 1.0 / effective_count)
+            / ((dimension + 2.0)**2 + effective_count)
+        )
+        c_mu = min(max(c_mu_raw, 0.0), 1.0 - c1)
+
+        expected_norm = np.sqrt(dimension) * (
+            1.0 - 1.0 / (4.0 * dimension)
+            + 1.0 / (21.0 * dimension**2)
         )
 
-        c1 = 2.0 / (
-            (dimension + 1.3)**2 + effective_parent_count
-        )
-
-        c_mu = min(
-            1.0 - c1,
-            2.0 * (
-                effective_parent_count - 2.0
-                + 1.0 / effective_parent_count
-            ) / (
-                (dimension + 2.0)**2
-                + effective_parent_count
-            ),
-        )
-
-        # Expected length of a normally distributed random vector.
-        expected_norm = (
-            np.sqrt(dimension)
-            * (
-                1.0
-                - 1.0 / (4.0 * dimension)
-                + 1.0 / (21.0 * dimension**2)
-            )
-        )
-
-        # Initial search distribution.
         sigma = 0.5
         covariance = np.eye(dimension)
-
-        evolution_path_sigma = np.zeros(dimension)
-        evolution_path_c = np.zeros(dimension)
+        path_sigma = np.zeros(dimension)
+        path_c = np.zeros(dimension)
 
         rng = np.random.default_rng(self.config.seed)
-
         best_x = mean.copy()
         best_value = self.evaluate(best_x)
-
         history = [best_value]
-
         converged = False
         completed_iterations = 0
 
         for iteration in range(self.config.max_iterations):
+            try:
+                eigenvalues, eigenvectors = np.linalg.eigh(covariance)
+            except np.linalg.LinAlgError as exc:
+                raise RuntimeError("CMA-ES covariance decomposition failed.") from exc
 
-            # Decompose covariance into eigenvectors and eigenvalues.
-            eigenvalues, eigenvectors = np.linalg.eigh(covariance)
+            if not np.all(np.isfinite(eigenvalues)):
+                raise RuntimeError("CMA-ES covariance became non-finite.")
 
-            # Prevent numerical problems from very small eigenvalues.
             eigenvalues = np.maximum(eigenvalues, 1e-20)
-
             standard_deviations = np.sqrt(eigenvalues)
 
-            # Square root and inverse square root of covariance.
-            transform = (
-                eigenvectors
-                * standard_deviations
-            ) @ eigenvectors.T
-
+            transform = (eigenvectors * standard_deviations) @ eigenvectors.T
             inverse_transform = (
-                eigenvectors
-                * (1.0 / standard_deviations)
+                eigenvectors * (1.0 / standard_deviations)
             ) @ eigenvectors.T
 
-            # Generate a population of candidate solutions.
             normal_samples = rng.normal(
                 size=(population_size, dimension)
             )
-
             steps = normal_samples @ transform.T
-
             population = mean + sigma * steps
 
-            fitness = np.array([
-                self.evaluate(candidate)
-                for candidate in population
-            ])
-
-            # Sort candidates from best to worst.
+            fitness = np.asarray([self.evaluate(p) for p in population])
             order = np.argsort(fitness)
+            population, steps, fitness = (
+                population[order], steps[order], fitness[order]
+            )
 
-            population = population[order]
-            steps = steps[order]
-            fitness = fitness[order]
-
-            # Preserve the best solution found so far.
             if fitness[0] < best_value:
                 best_value = float(fitness[0])
                 best_x = population[0].copy()
@@ -1514,118 +1191,85 @@ class CMAES(Optimiser):
             history.append(best_value)
             completed_iterations = iteration + 1
 
-            # Recombine the best candidates to update the mean.
             old_mean = mean.copy()
-
             mean = np.sum(
-                weights[:, np.newaxis] * population[:parent_count],
-                axis=0,
+                weights[:, None] * population[:parent_count], axis=0
             )
-
             mean_step = (mean - old_mean) / sigma
 
-            # Update the step-size evolution path.
-            evolution_path_sigma = (
-                (1.0 - c_sigma) * evolution_path_sigma
+            path_sigma = (
+                (1.0 - c_sigma) * path_sigma
                 + np.sqrt(
-                    c_sigma
-                    * (2.0 - c_sigma)
-                    * effective_parent_count
-                )
-                * (inverse_transform @ mean_step)
+                    c_sigma * (2.0 - c_sigma) * effective_count
+                ) * (inverse_transform @ mean_step)
             )
 
-            path_length = np.linalg.norm(evolution_path_sigma)
-
-            # Determine whether the covariance evolution path
-            # should contribute fully to the covariance update.
+            path_length = float(np.linalg.norm(path_sigma))
             normalisation = np.sqrt(
-                1.0 - (
-                    1.0 - c_sigma
-                ) ** (
-                    2.0 * (iteration + 1)
-                )
+                max(1.0 - (1.0 - c_sigma)**(2.0 * (iteration + 1)), 1e-16)
             )
-
             h_sigma = (
                 path_length / normalisation
-                < (
-                    1.4
-                    + 2.0 / (dimension + 1)
-                ) * expected_norm
+                < (1.4 + 2.0 / (dimension + 1.0)) * expected_norm
             )
 
-            # Update the covariance evolution path.
-            evolution_path_c = (
-                (1.0 - c_c) * evolution_path_c
-                + h_sigma
-                * np.sqrt(
-                    c_c
-                    * (2.0 - c_c)
-                    * effective_parent_count
-                )
+            path_c = (
+                (1.0 - c_c) * path_c
+                + float(h_sigma)
+                * np.sqrt(c_c * (2.0 - c_c) * effective_count)
                 * mean_step
             )
 
-            # Rank-one covariance update.
-            rank_one_update = np.outer(
-                evolution_path_c,
-                evolution_path_c,
-            )
-
-            # Rank-mu covariance update.
-            rank_mu_update = np.zeros_like(covariance)
+            rank_one = np.outer(path_c, path_c)
+            rank_mu = np.zeros_like(covariance)
 
             for i in range(parent_count):
-                rank_mu_update += (
-                    weights[i]
-                    * np.outer(steps[i], steps[i])
-                )
+                rank_mu += weights[i] * np.outer(steps[i], steps[i])
 
-            # Update covariance matrix.
             covariance = (
                 (1.0 - c1 - c_mu) * covariance
                 + c1 * (
-                    rank_one_update
-                    + (
-                        1.0 - float(h_sigma)
-                    ) * c_c * (2.0 - c_c) * covariance
+                    rank_one
+                    + (1.0 - float(h_sigma))
+                    * c_c * (2.0 - c_c) * covariance
                 )
-                + c_mu * rank_mu_update
+                + c_mu * rank_mu
             )
 
-            # Remove small numerical asymmetries.
-            covariance = (
-                covariance + covariance.T
-            ) / 2.0
+            covariance = 0.5 * (covariance + covariance.T)
 
-            # Adapt the overall search step size.
-            sigma *= np.exp(
-                (c_sigma / d_sigma)
-                * (
-                    path_length / expected_norm - 1.0
-                )
+            if not np.all(np.isfinite(covariance)):
+                raise RuntimeError("CMA-ES covariance became non-finite.")
+
+            # Bound eigenvalues to retain a positive-definite search matrix.
+            try:
+                eigenvalues, eigenvectors = np.linalg.eigh(covariance)
+            except np.linalg.LinAlgError as exc:
+                raise RuntimeError("CMA-ES covariance update failed.") from exc
+
+            eigenvalues = np.clip(eigenvalues, 1e-20, 1e20)
+            covariance = (eigenvectors * eigenvalues) @ eigenvectors.T
+            covariance = 0.5 * (covariance + covariance.T)
+
+            exponent = (c_sigma / d_sigma) * (
+                path_length / expected_norm - 1.0
             )
+            exponent = float(np.clip(exponent, -50.0, 50.0))
+            sigma *= np.exp(exponent)
 
-            # Stop when the search distribution becomes sufficiently small.
-            if (
-                sigma * np.max(standard_deviations)
-                <= self.config.tolerance
-            ):
+            if not np.isfinite(sigma) or sigma <= 0:
+                raise RuntimeError("CMA-ES step size became invalid.")
+
+            if sigma * np.sqrt(float(np.max(eigenvalues))) <= self.config.tolerance:
                 converged = True
                 break
 
         message = (
             "CMA-ES convergence reached."
-            if converged
-            else "Maximum iterations reached."
+            if converged else "Maximum iterations reached."
         )
 
         return _make_result(
-            best_x,
-            best_value,
-            completed_iterations,
-            converged,
-            history,
-            message,
+            best_x, best_value, completed_iterations,
+            converged, history, message,
         )

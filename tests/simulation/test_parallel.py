@@ -9,7 +9,11 @@ import math
 import numpy as np
 import pytest
 
-from montecarlo.simulation.parallel import parallel_estimate_mean
+from montecarlo.simulation.parallel import (
+    parallel_estimate_mean,
+    batch_simulation,
+    spawn_generators,
+)
 
 
 def _normal_sampler(samples, rng):
@@ -93,3 +97,88 @@ def test_parallel_estimate_caps_workers_when_there_are_few_samples():
     assert math.isfinite(result.value)
     assert math.isfinite(result.standard_error)
 
+
+def _batch_sum(samples, rng):
+    return float(np.sum(rng.normal(size=samples)))
+
+
+def test_spawn_generators_are_reproducible():
+    first = spawn_generators(3, seed=123)
+    second = spawn_generators(3, seed=123)
+
+    for first_rng, second_rng in zip(first, second):
+        np.testing.assert_array_equal(
+            first_rng.normal(size=10),
+            second_rng.normal(size=10),
+        )
+
+
+def test_spawn_generators_reject_invalid_stream_count():
+    with pytest.raises(ValueError, match="streams"):
+        spawn_generators(0)
+
+
+def test_batch_simulation_returns_all_batches():
+    results = batch_simulation(
+        _batch_sum,
+        total_samples=25,
+        batch_size=10,
+        backend="serial",
+        seed=42,
+    )
+
+    assert len(results) == 3
+
+
+def test_batch_simulation_is_reproducible():
+    kwargs = dict(
+        function=_batch_sum,
+        total_samples=100,
+        batch_size=20,
+        backend="serial",
+        seed=42,
+    )
+
+    assert batch_simulation(**kwargs) == batch_simulation(**kwargs)
+
+
+@pytest.mark.parametrize("backend", ["serial", "thread", "process"])
+def test_parallel_estimate_supports_execution_backends(backend):
+    result = parallel_estimate_mean(
+        function=_identity,
+        sampler=_normal_sampler,
+        total_samples=500,
+        workers=2,
+        seed=42,
+        backend=backend,
+    )
+
+    assert result.samples == 500
+    assert math.isfinite(result.value)
+    assert math.isfinite(result.standard_error)
+
+
+def test_parallel_estimate_combines_worker_variances():
+    from montecarlo.simulation.parallel import _combine_estimates
+    from montecarlo.simulation.estimators import Estimate
+
+    results = [
+        Estimate(1.0, 1.0, (-1.0, 3.0), 10),
+        Estimate(3.0, 1.0, (1.0, 5.0), 10),
+    ]
+
+    combined = _combine_estimates(results, 0.95)
+
+    assert combined.samples == 20
+    assert combined.value == pytest.approx(2.0)
+    assert combined.standard_error > 0.0
+
+
+def test_batch_simulation_rejects_invalid_backend():
+    with pytest.raises(ValueError, match="backend"):
+        batch_simulation(
+            _batch_sum,
+            total_samples=10,
+            batch_size=5,
+            backend="invalid",
+        )

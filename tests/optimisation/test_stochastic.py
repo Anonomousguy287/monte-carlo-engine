@@ -3,7 +3,9 @@ import numpy as np
 import pytest
 
 from montecarlo.optimisation.base import OptimisationConfig
+
 from montecarlo.optimisation.stochastic import (
+    BayesianOptimisationOfSimulation,
     NoisyEvolutionaryOptimisation,
     NoisyStochasticGradientDescent,
     OptimisationUnderUncertainty,
@@ -13,6 +15,7 @@ from montecarlo.optimisation.stochastic import (
     SPSA,
     StochasticApproximation,
     VarianceReducedGradient,
+    VarianceReducedStochasticGradientDescent,
     _common_random_number_gradient,
     _evaluate_samples,
     _evaluate_stochastic_objective,
@@ -1139,4 +1142,207 @@ class TestOptimisationUnderUncertainty:
                 scenario_generator,
                 make_config(),
                 scenario_count=0,
+            )
+
+class TestVarianceReducedStochasticGradientDescent:
+    def test_runs_and_returns_result(self):
+        optimiser = VarianceReducedStochasticGradientDescent(
+            stochastic_quadratic_objective,
+            make_config(max_iterations=20),
+            samples_per_epoch=10,
+            inner_iterations=5,
+        )
+
+        result = optimiser.minimise(np.array([0.0, 0.0]))
+
+        assert result.x.shape == (2,)
+        assert np.all(np.isfinite(result.x))
+        assert np.isfinite(result.fun)
+        assert len(result.history) > 0
+
+    def test_moves_towards_minimum(self):
+        optimiser = VarianceReducedStochasticGradientDescent(
+            stochastic_quadratic_objective,
+            make_config(
+                learning_rate=0.05,
+                max_iterations=30,
+                tolerance=1e-5,
+            ),
+            samples_per_epoch=20,
+            inner_iterations=5,
+        )
+
+        result = optimiser.minimise(np.array([0.0, 0.0]))
+
+        assert np.linalg.norm(result.x - 2.0) < np.linalg.norm(
+            np.array([0.0, 0.0]) - 2.0
+        )
+
+    def test_reproducible_with_same_seed(self):
+        config = make_config(max_iterations=10, seed=123)
+
+        first = VarianceReducedStochasticGradientDescent(
+            stochastic_quadratic_objective,
+            config,
+            samples_per_epoch=10,
+            inner_iterations=5,
+        ).minimise(np.array([0.0, 0.0]))
+
+        second = VarianceReducedStochasticGradientDescent(
+            stochastic_quadratic_objective,
+            config,
+            samples_per_epoch=10,
+            inner_iterations=5,
+        ).minimise(np.array([0.0, 0.0]))
+
+        np.testing.assert_array_equal(first.x, second.x)
+        assert first.fun == second.fun
+        assert first.history == second.history
+
+    def test_records_variance_reduction_metadata(self):
+        optimiser = VarianceReducedStochasticGradientDescent(
+            stochastic_quadratic_objective,
+            make_config(max_iterations=5),
+            samples_per_epoch=10,
+            inner_iterations=3,
+        )
+
+        result = optimiser.minimise(np.array([0.0, 0.0]))
+
+        assert result.metadata["variance_reduction"] == "SVRG-style"
+        assert result.metadata["samples_per_epoch"] == 10
+        assert result.metadata["inner_iterations"] == 3
+        assert np.isfinite(result.metadata["gradient_norm"])
+
+    @pytest.mark.parametrize(
+        "samples",
+        [0, -1, 1.5, True],
+    )
+    def test_rejects_invalid_samples_per_epoch(self, samples):
+        with pytest.raises(ValueError):
+            VarianceReducedStochasticGradientDescent(
+                stochastic_quadratic_objective,
+                make_config(),
+                samples_per_epoch=samples,
+            )
+
+    @pytest.mark.parametrize(
+        "iterations",
+        [0, -1, 1.5, True],
+    )
+    def test_rejects_invalid_inner_iterations(self, iterations):
+        with pytest.raises(ValueError):
+            VarianceReducedStochasticGradientDescent(
+                stochastic_quadratic_objective,
+                make_config(),
+                inner_iterations=iterations,
+            )
+
+    @pytest.mark.parametrize(
+        "step",
+        [0.0, -1.0, np.nan, np.inf],
+    )
+    def test_rejects_invalid_gradient_step(self, step):
+        with pytest.raises(ValueError):
+            VarianceReducedStochasticGradientDescent(
+                stochastic_quadratic_objective,
+                make_config(),
+                gradient_step=step,
+            )
+
+    def test_rejects_invalid_initial_point(self):
+        optimiser = VarianceReducedStochasticGradientDescent(
+            stochastic_quadratic_objective,
+            make_config(),
+        )
+
+        with pytest.raises(ValueError):
+            optimiser.minimise(np.array([np.nan]))
+
+class TestBayesianOptimisationOfSimulation:
+    def test_runs_and_returns_result(self):
+        optimiser = BayesianOptimisationOfSimulation(
+            stochastic_quadratic_objective,
+            bounds=[(-1.0, 4.0), (-1.0, 4.0)],
+            samples_per_evaluation=10,
+            initial_points=5,
+            candidate_count=100,
+            config=make_config(max_iterations=20),
+        )
+
+        result = optimiser.minimise()
+
+        assert result.x.shape == (2,)
+        assert np.all(np.isfinite(result.x))
+        assert np.isfinite(result.fun)
+        assert len(result.history) > 0
+
+    def test_uses_common_random_numbers(self):
+        optimiser = BayesianOptimisationOfSimulation(
+            stochastic_quadratic_objective,
+            bounds=[(-1.0, 4.0)],
+            samples_per_evaluation=10,
+            config=make_config(),
+        )
+
+        assert len(optimiser.scenario_seeds) == 10
+
+    def test_records_simulation_metadata(self):
+        optimiser = BayesianOptimisationOfSimulation(
+            stochastic_quadratic_objective,
+            bounds=[(-1.0, 4.0)],
+            samples_per_evaluation=10,
+            config=make_config(max_iterations=10),
+        )
+
+        result = optimiser.minimise()
+
+        assert result.metadata["samples_per_evaluation"] == 10
+        assert result.metadata["common_random_numbers"] is True
+        assert len(result.metadata["scenario_seeds"]) == 10
+
+    def test_reproducible_with_same_seed(self):
+        config = make_config(max_iterations=10, seed=123)
+
+        first = BayesianOptimisationOfSimulation(
+            stochastic_quadratic_objective,
+            bounds=[(-1.0, 4.0)],
+            samples_per_evaluation=10,
+            initial_points=3,
+            candidate_count=50,
+            config=config,
+        ).minimise()
+
+        second = BayesianOptimisationOfSimulation(
+            stochastic_quadratic_objective,
+            bounds=[(-1.0, 4.0)],
+            samples_per_evaluation=10,
+            initial_points=3,
+            candidate_count=50,
+            config=config,
+        ).minimise()
+
+        np.testing.assert_array_equal(first.x, second.x)
+        assert first.fun == second.fun
+
+    def test_rejects_empty_bounds(self):
+        with pytest.raises(ValueError):
+            BayesianOptimisationOfSimulation(
+                stochastic_quadratic_objective,
+                bounds=[],
+            )
+
+    def test_rejects_invalid_bounds(self):
+        with pytest.raises(ValueError):
+            BayesianOptimisationOfSimulation(
+                stochastic_quadratic_objective,
+                bounds=[(2.0, 1.0)],
+            )
+
+    def test_rejects_invalid_sample_count(self):
+        with pytest.raises(ValueError):
+            BayesianOptimisationOfSimulation(
+                stochastic_quadratic_objective,
+                bounds=[(-1.0, 1.0)],
+                samples_per_evaluation=0,
             )

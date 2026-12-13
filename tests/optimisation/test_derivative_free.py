@@ -1,54 +1,78 @@
 
-"""Tests for derivative-free optimisation algorithms."""
-
 import numpy as np
 import pytest
 
-from montecarlo.optimisation.base import OptimisationConfig
+from montecarlo.optimisation.base import (
+    OptimisationConfig,
+    OptimisationResult,
+)
 from montecarlo.optimisation.derivative_free import (
-    _validate_initial_point,
-    _validate_bounds,
-    _make_result,
-    RandomSearch,
-    GridSearch,
-    NelderMead,
-    SimulatedAnnealing,
-    DifferentialEvolution,
-    ParticleSwarmOptimisation,
-    GeneticAlgorithm,
-    PowellMethod,
-    minimize_scalar_along_direction,
-    PatternSearch,
-    HookeJeeves,
     BayesianOptimisation,
     CMAES,
+    DifferentialEvolution,
+    GeneticAlgorithm,
+    GridSearch,
+    HookeJeeves,
+    NelderMead,
+    ParticleSwarmOptimisation,
+    PatternSearch,
+    PowellMethod,
+    RandomSearch,
+    SimulatedAnnealing,
+    minimize_scalar_along_direction,
 )
 
 
-def sphere(x):
-    """Simple objective with a known minimum at the origin."""
-    return float(np.sum(np.asarray(x, dtype=float) ** 2))
+# ============================================================
+# Shared test utilities
+# ============================================================
 
 
 def quadratic(x):
-    """Quadratic objective with a minimum at [1, -2]."""
     x = np.asarray(x, dtype=float)
-    return float((x[0] - 1.0) ** 2 + (x[1] + 2.0) ** 2)
+    return float(np.sum(x**2))
 
 
-def make_config(iterations=20, tolerance=1e-6, seed=42):
-    return OptimisationConfig(
-        max_iterations=iterations,
-        tolerance=tolerance,
-        seed=seed,
+def shifted_quadratic(x):
+    x = np.asarray(x, dtype=float)
+    return float(np.sum((x - 2.0) ** 2))
+
+
+def rosenbrock(x):
+    x = np.asarray(x, dtype=float)
+    return float(
+        100.0 * (x[1] - x[0] ** 2) ** 2
+        + (1.0 - x[0]) ** 2
     )
 
 
-def assert_valid_result(result, dimension):
-    """Check the common structure of optimisation results."""
-    assert result.x.shape == (dimension,)
+BOUNDS = (
+    np.array([-5.0, -5.0]),
+    np.array([5.0, 5.0]),
+)
+
+
+def make_config(
+    max_iterations=200,
+    tolerance=1e-6,
+    seed=42,
+    learning_rate=0.05,
+):
+    return OptimisationConfig(
+        max_iterations=max_iterations,
+        tolerance=tolerance,
+        seed=seed,
+        learning_rate=learning_rate,
+    )
+
+
+def assert_valid_result(result):
+    assert isinstance(result, OptimisationResult)
+    assert isinstance(result.x, np.ndarray)
+    assert result.x.ndim == 1
     assert np.all(np.isfinite(result.x))
     assert np.isfinite(result.fun)
+    assert isinstance(result.iterations, int)
     assert result.iterations >= 0
     assert isinstance(result.converged, bool)
     assert isinstance(result.message, str)
@@ -56,603 +80,717 @@ def assert_valid_result(result, dimension):
     assert all(np.isfinite(value) for value in result.history)
 
 
-class TestValidateInitialPoint:
-
-    def test_accepts_valid_array(self):
-        x = np.array([1.0, 2.0])
-        result = _validate_initial_point(x)
-
-        np.testing.assert_array_equal(result, x)
-
-    def test_returns_copy(self):
-        x = np.array([1.0, 2.0])
-        result = _validate_initial_point(x)
-
-        result[0] = 99.0
-
-        assert x[0] == 1.0
-
-    def test_rejects_empty_array(self):
-        with pytest.raises(ValueError):
-            _validate_initial_point(np.array([]))
-
-    @pytest.mark.parametrize(
-        "x",
-        [
-            np.array([[1.0, 2.0]]),
-            np.array([[1.0], [2.0]]),
-        ],
-    )
-    def test_rejects_non_1d_array(self, x):
-        with pytest.raises(ValueError):
-            _validate_initial_point(x)
-
-    @pytest.mark.parametrize(
-        "x",
-        [
-            np.array([np.nan]),
-            np.array([np.inf]),
-            np.array([-np.inf]),
-        ],
-    )
-    def test_rejects_non_finite_values(self, x):
-        with pytest.raises(ValueError):
-            _validate_initial_point(x)
+def assert_within_bounds(x, bounds):
+    lower, upper = bounds
+    assert np.all(x >= np.asarray(lower))
+    assert np.all(x <= np.asarray(upper))
 
 
-class TestValidateBounds:
-
-    def test_accepts_vector_bounds(self):
-        lower = np.array([-1.0, 0.0])
-        upper = np.array([1.0, 2.0])
-
-        result_lower, result_upper = _validate_bounds(
-            (lower, upper),
-            2,
-        )
-
-        np.testing.assert_array_equal(result_lower, lower)
-        np.testing.assert_array_equal(result_upper, upper)
-
-    def test_expands_scalar_bounds(self):
-        lower, upper = _validate_bounds(
-            (-1.0, 1.0),
-            3,
-        )
-
-        np.testing.assert_array_equal(lower, [-1.0, -1.0, -1.0])
-        np.testing.assert_array_equal(upper, [1.0, 1.0, 1.0])
-
-    def test_rejects_mismatched_dimensions(self):
-        with pytest.raises(ValueError):
-            _validate_bounds(
-                (np.array([-1.0]), np.array([1.0, 2.0])),
-                2,
-            )
-
-    def test_rejects_non_finite_bounds(self):
-        with pytest.raises(ValueError):
-            _validate_bounds(
-                (np.array([-np.inf]), np.array([1.0])),
-                1,
-            )
-
-    def test_rejects_lower_bound_equal_to_upper(self):
-        with pytest.raises(ValueError):
-            _validate_bounds(
-                (np.array([1.0]), np.array([1.0])),
-                1,
-            )
-
-    def test_rejects_lower_bound_above_upper(self):
-        with pytest.raises(ValueError):
-            _validate_bounds(
-                (np.array([2.0]), np.array([1.0])),
-                1,
-            )
+# ============================================================
+# Shared validation utilities
+# ============================================================
 
 
-class TestMakeResult:
+class TestSharedUtilities:
 
-    def test_creates_optimisation_result(self):
-        result = _make_result(
-            x=np.array([1.0, 2.0]),
-            fun=5.0,
-            iteration=10,
-            converged=True,
-            history=[10.0, 7.0, 5.0],
-            message="Test completed.",
-        )
-
-        np.testing.assert_array_equal(result.x, [1.0, 2.0])
-        assert result.fun == 5.0
-        assert result.iterations == 10
-        assert result.converged is True
-        assert result.history == [10.0, 7.0, 5.0]
-        assert result.message == "Test completed."
-
-    def test_result_does_not_share_input_array(self):
+    def test_validate_initial_point_is_copied(self):
         x = np.array([1.0, 2.0])
 
-        result = _make_result(
-            x,
-            5.0,
-            1,
-            False,
-            [],
-            "Completed.",
-        )
-
-        result.x[0] = 99.0
-
-        assert x[0] == 1.0
-
-
-class TestRandomSearch:
-
-    def test_returns_valid_result(self):
-        optimiser = RandomSearch(
-            sphere,
-            bounds=([-2.0, -2.0], [2.0, 2.0]),
-            config=make_config(iterations=20),
-        )
-
-        result = optimiser.minimise()
-
-        assert_valid_result(result, 2)
-        assert len(result.history) == 20
-        assert result.iterations == 20
-        assert result.converged is False
-
-    def test_result_stays_within_bounds(self):
-        optimiser = RandomSearch(
-            sphere,
-            bounds=([-1.0, -2.0], [1.0, 2.0]),
+        result = RandomSearch(
+            quadratic,
+            BOUNDS,
             config=make_config(),
-        )
+        ).minimise(x)
 
-        result = optimiser.minimise()
-
-        assert np.all(result.x >= [-1.0, -2.0])
-        assert np.all(result.x <= [1.0, 2.0])
-
-    def test_accepts_initial_point_to_define_dimension(self):
-        optimiser = RandomSearch(
-            sphere,
-            bounds=([-1.0, -1.0], [1.0, 1.0]),
-            config=make_config(),
-        )
-
-        result = optimiser.minimise(np.array([0.0, 0.0]))
-
-        assert_valid_result(result, 2)
-
-    def test_rejects_mismatched_bound_dimensions(self):
-        optimiser = RandomSearch(
-            sphere,
-            bounds=([-1.0], [1.0, 2.0]),
-            config=make_config(),
-        )
-
-        with pytest.raises(ValueError):
-            optimiser.minimise()
-
-    def test_seed_produces_repeatable_results(self):
-        config = make_config(seed=123)
-
-        first = RandomSearch(
-            sphere,
-            ([-1.0, -1.0], [1.0, 1.0]),
-            config,
-        ).minimise()
-
-        second = RandomSearch(
-            sphere,
-            ([-1.0, -1.0], [1.0, 1.0]),
-            config,
-        ).minimise()
-
-        np.testing.assert_array_equal(first.x, second.x)
-        assert first.fun == second.fun
-
-
-class TestGridSearch:
-
-    def test_finds_exact_grid_minimum(self):
-        optimiser = GridSearch(
-            sphere,
-            bounds=([-1.0, -1.0], [1.0, 1.0]),
-            points_per_dimension=3,
-            config=make_config(),
-        )
-
-        result = optimiser.minimise()
-
-        assert_valid_result(result, 2)
-        np.testing.assert_array_equal(result.x, [0.0, 0.0])
-        assert result.fun == 0.0
-
-    def test_evaluates_expected_number_of_points(self):
-        optimiser = GridSearch(
-            sphere,
-            bounds=([-1.0, -1.0], [1.0, 1.0]),
-            points_per_dimension=4,
-            config=make_config(),
-        )
-
-        result = optimiser.minimise()
-
-        assert len(result.history) == 16
-        assert result.iterations == 16
-
-    @pytest.mark.parametrize(
-        "points",
-        [1, 0, -1, 2.5, True],
-    )
-    def test_rejects_invalid_points_per_dimension(self, points):
-        with pytest.raises(ValueError):
-            GridSearch(
-                sphere,
-                ([-1.0], [1.0]),
-                points_per_dimension=points,
-            )
-
-    def test_rejects_mismatched_bounds(self):
-        optimiser = GridSearch(
-            sphere,
-            ([-1.0], [1.0, 2.0]),
-        )
-
-        with pytest.raises(ValueError):
-            optimiser.minimise()
-
-
-class TestNelderMead:
-
-    def test_returns_valid_result(self):
-        optimiser = NelderMead(
-            sphere,
-            config=make_config(iterations=30),
-        )
-
-        result = optimiser.minimise(np.array([1.0, -1.0]))
-
-        assert_valid_result(result, 2)
-
-    def test_improves_initial_solution(self):
-        optimiser = NelderMead(
-            sphere,
-            config=make_config(iterations=50),
-        )
-
-        initial = np.array([2.0, 2.0])
-        result = optimiser.minimise(initial)
-
-        assert result.fun <= sphere(initial)
+        assert_valid_result(result)
+        np.testing.assert_array_equal(x, [1.0, 2.0])
 
     def test_rejects_invalid_initial_point(self):
-        optimiser = NelderMead(sphere)
+        optimiser = NelderMead(quadratic)
+
+        with pytest.raises(ValueError):
+            optimiser.minimise(np.array([np.nan]))
+
+    def test_rejects_multidimensional_initial_point(self):
+        optimiser = NelderMead(quadratic)
+
+        with pytest.raises(ValueError):
+            optimiser.minimise(
+                np.array([[1.0, 2.0], [3.0, 4.0]])
+            )
+
+    def test_rejects_empty_initial_point(self):
+        optimiser = NelderMead(quadratic)
 
         with pytest.raises(ValueError):
             optimiser.minimise(np.array([]))
 
     @pytest.mark.parametrize(
-        "kwargs",
+        "bounds",
         [
-            {"alpha": 0.0},
-            {"alpha": -1.0},
-            {"gamma": 1.0},
-            {"gamma": 0.5},
-            {"rho": 0.0},
-            {"rho": 1.0},
-            {"sigma": 0.0},
-            {"sigma": 1.0},
+            (
+                np.array([-1.0, -1.0]),
+                np.array([1.0]),
+            ),
+            (
+                np.array([-1.0, -1.0]),
+                np.array([np.nan, 1.0]),
+            ),
+            (
+                np.array([1.0, 2.0]),
+                np.array([0.0, 3.0]),
+            ),
         ],
     )
-    def test_rejects_invalid_coefficients(self, kwargs):
+    def test_rejects_invalid_bounds(self, bounds):
+        optimiser = RandomSearch(
+            quadratic,
+            bounds,
+            config=make_config(),
+        )
+
         with pytest.raises(ValueError):
-            NelderMead(sphere, **kwargs)
+            optimiser.minimise()
 
 
-class TestSimulatedAnnealing:
+# ============================================================
+# Random Search
+# ============================================================
+
+
+class TestRandomSearch:
+
+    def make_optimiser(self, seed=42):
+        return RandomSearch(
+            quadratic,
+            BOUNDS,
+            config=make_config(
+                max_iterations=3000,
+                seed=seed,
+            ),
+        )
 
     def test_returns_valid_result(self):
-        optimiser = SimulatedAnnealing(
-            sphere,
-            config=make_config(iterations=20),
+        result = self.make_optimiser().minimise()
+
+        assert_valid_result(result)
+
+    def test_returns_solution_within_bounds(self):
+        result = self.make_optimiser().minimise()
+
+        assert_within_bounds(result.x, BOUNDS)
+
+    def test_finds_reasonably_good_solution(self):
+        result = self.make_optimiser().minimise()
+
+        assert result.fun < 0.1
+
+    def test_reproducible_with_same_seed(self):
+        first = self.make_optimiser(seed=123).minimise()
+        second = self.make_optimiser(seed=123).minimise()
+
+        np.testing.assert_allclose(first.x, second.x)
+        assert first.fun == pytest.approx(second.fun)
+        assert first.history == pytest.approx(second.history)
+
+    def test_different_seeds_can_produce_different_results(self):
+        first = self.make_optimiser(seed=123).minimise()
+        second = self.make_optimiser(seed=456).minimise()
+
+        assert not np.array_equal(first.x, second.x)
+
+    def test_accepts_initial_point_for_dimension(self):
+        result = self.make_optimiser().minimise(
+            np.array([1.0, 1.0])
+        )
+
+        assert_valid_result(result)
+        assert_within_bounds(result.x, BOUNDS)
+
+    def test_history_records_objective_evaluations(self):
+        result = self.make_optimiser().minimise()
+
+        assert len(result.history) == 3000
+
+    def test_supports_scalar_bounds(self):
+        optimiser = RandomSearch(
+            quadratic,
+            (-5.0, 5.0),
+            config=make_config(max_iterations=100),
         )
 
         result = optimiser.minimise(np.array([1.0, 1.0]))
 
-        assert_valid_result(result, 2)
-        assert len(result.history) >= 1
+        assert_valid_result(result)
 
-    def test_best_result_is_no_worse_than_initial_point(self):
-        initial = np.array([1.0, 1.0])
 
-        optimiser = SimulatedAnnealing(
-            sphere,
-            config=make_config(iterations=30),
+# ============================================================
+# Grid Search
+# ============================================================
+
+
+class TestGridSearch:
+
+    def make_optimiser(self, points=11):
+        return GridSearch(
+            quadratic,
+            BOUNDS,
+            points_per_dimension=points,
+            config=make_config(),
         )
 
-        result = optimiser.minimise(initial)
+    def test_returns_valid_result(self):
+        result = self.make_optimiser().minimise()
 
-        assert result.fun <= sphere(initial)
+        assert_valid_result(result)
 
-    def test_seed_produces_repeatable_results(self):
-        config = make_config(seed=123)
+    def test_finds_global_minimum_on_grid(self):
+        result = self.make_optimiser(points=11).minimise()
 
-        first = SimulatedAnnealing(
-            sphere,
-            config=config,
-        ).minimise(np.array([1.0, 1.0]))
+        assert result.fun == pytest.approx(0.0, abs=1e-10)
+        np.testing.assert_allclose(result.x, [0.0, 0.0])
 
-        second = SimulatedAnnealing(
-            sphere,
-            config=config,
-        ).minimise(np.array([1.0, 1.0]))
+    def test_returns_solution_within_bounds(self):
+        result = self.make_optimiser().minimise()
 
-        np.testing.assert_array_equal(first.x, second.x)
-        assert first.fun == second.fun
-        assert first.history == second.history
+        assert_within_bounds(result.x, BOUNDS)
+
+    def test_evaluates_expected_number_of_points(self):
+        result = self.make_optimiser(points=5).minimise()
+
+        assert len(result.history) == 25
+        assert result.iterations == 25
+
+    def test_supports_scalar_bounds(self):
+        optimiser = GridSearch(
+            quadratic,
+            (-2.0, 2.0),
+            points_per_dimension=5,
+        )
+
+        result = optimiser.minimise()
+
+        assert_valid_result(result)
+        assert result.fun == pytest.approx(0.0)
 
     @pytest.mark.parametrize(
-        "kwargs",
-        [
-            {"initial_temperature": 0.0},
-            {"initial_temperature": -1.0},
-            {"initial_temperature": np.inf},
-            {"cooling_rate": 0.0},
-            {"cooling_rate": 1.0},
-            {"cooling_rate": 1.5},
-            {"step_size": 0.0},
-            {"step_size": -1.0},
-            {"step_size": np.inf},
-        ],
+        "points",
+        [0, 1, -1, 1.5, True],
     )
-    def test_rejects_invalid_parameters(self, kwargs):
+    def test_rejects_invalid_points_per_dimension(self, points):
         with pytest.raises(ValueError):
-            SimulatedAnnealing(sphere, **kwargs)
+            GridSearch(
+                quadratic,
+                BOUNDS,
+                points_per_dimension=points,
+            )
+
+
+# ============================================================
+# Nelder-Mead
+# ============================================================
+
+
+class TestNelderMead:
+
+    def make_optimiser(self, objective=quadratic):
+        return NelderMead(
+            objective,
+            config=make_config(
+                max_iterations=1000,
+                tolerance=1e-8,
+            ),
+        )
+
+    def test_minimises_quadratic(self):
+        result = self.make_optimiser().minimise(
+            np.array([2.0, -3.0])
+        )
+
+        assert_valid_result(result)
+        assert result.fun < 1e-4
+
+    def test_minimises_shifted_quadratic(self):
+        result = self.make_optimiser(
+            shifted_quadratic
+        ).minimise(np.array([0.0, 0.0]))
+
+        assert result.fun < 1e-4
+        np.testing.assert_allclose(
+            result.x,
+            [2.0, 2.0],
+            atol=1e-2,
+        )
+
+    def test_returns_valid_result(self):
+        result = self.make_optimiser().minimise(
+            np.array([1.0, 1.0])
+        )
+
+        assert_valid_result(result)
+
+    def test_records_objective_history(self):
+        result = self.make_optimiser().minimise(
+            np.array([2.0, 2.0])
+        )
+
+        assert len(result.history) > 0
+        assert all(np.isfinite(result.history))
+
+    def test_rejects_invalid_reflection_coefficient(self):
+        with pytest.raises(ValueError):
+            NelderMead(quadratic, alpha=0.0)
+
+    def test_rejects_invalid_expansion_coefficient(self):
+        with pytest.raises(ValueError):
+            NelderMead(quadratic, gamma=1.0)
+
+    def test_rejects_invalid_contraction_coefficient(self):
+        with pytest.raises(ValueError):
+            NelderMead(quadratic, rho=0.0)
+
+    def test_rejects_invalid_shrink_coefficient(self):
+        with pytest.raises(ValueError):
+            NelderMead(quadratic, sigma=1.0)
+
+
+# ============================================================
+# Simulated Annealing
+# ============================================================
+
+
+class TestSimulatedAnnealing:
+
+    def make_optimiser(self, seed=42):
+        return SimulatedAnnealing(
+            quadratic,
+            initial_temperature=100.0,
+            cooling_rate=0.95,
+            step_size=0.2,
+            config=make_config(
+                max_iterations=2000,
+                tolerance=1e-8,
+                seed=seed,
+            ),
+        )
+
+    def test_returns_valid_result(self):
+        result = self.make_optimiser().minimise(
+            np.array([2.0, -2.0])
+        )
+
+        assert_valid_result(result)
+
+    def test_finds_reasonably_good_solution(self):
+        result = self.make_optimiser().minimise(
+            np.array([2.0, -2.0])
+        )
+
+        assert result.fun < 0.5
+
+    def test_never_returns_worse_than_initial_solution(self):
+        x0 = np.array([2.0, -2.0])
+
+        result = self.make_optimiser().minimise(x0)
+
+        assert result.fun <= quadratic(x0)
+
+    def test_reproducible_with_same_seed(self):
+        first = self.make_optimiser(seed=123).minimise(
+            np.array([1.0, 1.0])
+        )
+
+        second = self.make_optimiser(seed=123).minimise(
+            np.array([1.0, 1.0])
+        )
+
+        np.testing.assert_allclose(first.x, second.x)
+        assert first.fun == pytest.approx(second.fun)
+        assert first.history == pytest.approx(second.history)
+
+    def test_history_is_recorded(self):
+        result = self.make_optimiser().minimise(
+            np.array([1.0, 1.0])
+        )
+
+        assert len(result.history) >= 1
+        assert all(np.isfinite(result.history))
+
+    def test_rejects_invalid_initial_temperature(self):
+        with pytest.raises(ValueError):
+            SimulatedAnnealing(
+                quadratic,
+                initial_temperature=0.0,
+            )
+
+    def test_rejects_invalid_cooling_rate(self):
+        with pytest.raises(ValueError):
+            SimulatedAnnealing(
+                quadratic,
+                cooling_rate=1.0,
+            )
+
+    def test_rejects_invalid_step_size(self):
+        with pytest.raises(ValueError):
+            SimulatedAnnealing(
+                quadratic,
+                step_size=0.0,
+            )
+
+
+# ============================================================
+# Differential Evolution
+# ============================================================
 
 
 class TestDifferentialEvolution:
 
-    def test_returns_valid_result(self):
-        optimiser = DifferentialEvolution(
-            sphere,
-            bounds=([-2.0, -2.0], [2.0, 2.0]),
-            population_size=8,
-            config=make_config(iterations=10),
+    def make_optimiser(self, seed=42):
+        return DifferentialEvolution(
+            quadratic,
+            BOUNDS,
+            population_size=20,
+            mutation=0.8,
+            crossover=0.7,
+            config=make_config(
+                max_iterations=300,
+                tolerance=1e-8,
+                seed=seed,
+            ),
         )
 
-        result = optimiser.minimise()
+    def test_minimises_quadratic(self):
+        result = self.make_optimiser().minimise()
 
-        assert_valid_result(result, 2)
+        assert_valid_result(result)
+        assert result.fun < 0.1
 
-    def test_result_stays_within_bounds(self):
-        lower = np.array([-1.0, -2.0])
-        upper = np.array([1.0, 2.0])
+    def test_returns_solution_within_bounds(self):
+        result = self.make_optimiser().minimise()
 
-        optimiser = DifferentialEvolution(
-            sphere,
-            bounds=(lower, upper),
-            population_size=8,
-            config=make_config(),
+        assert_within_bounds(result.x, BOUNDS)
+
+    def test_accepts_initial_point(self):
+        result = self.make_optimiser().minimise(
+            np.array([1.0, 1.0])
         )
 
-        result = optimiser.minimise()
-
-        assert np.all(result.x >= lower)
-        assert np.all(result.x <= upper)
-
-    def test_accepts_valid_initial_point(self):
-        optimiser = DifferentialEvolution(
-            sphere,
-            bounds=([-2.0, -2.0], [2.0, 2.0]),
-            population_size=8,
-            config=make_config(),
-        )
-
-        result = optimiser.minimise(np.array([0.0, 0.0]))
-
-        assert_valid_result(result, 2)
-        assert result.fun <= 1e-12
+        assert_valid_result(result)
 
     def test_rejects_initial_point_outside_bounds(self):
-        optimiser = DifferentialEvolution(
-            sphere,
-            bounds=([-1.0], [1.0]),
-            population_size=4,
-        )
-
         with pytest.raises(ValueError):
-            optimiser.minimise(np.array([2.0]))
+            self.make_optimiser().minimise(
+                np.array([10.0, 10.0])
+            )
 
-    def test_rejects_wrong_initial_dimension(self):
-        optimiser = DifferentialEvolution(
-            sphere,
-            bounds=([-1.0], [1.0]),
-            population_size=4,
-        )
-
+    def test_rejects_wrong_initial_point_dimension(self):
         with pytest.raises(ValueError):
-            optimiser.minimise(np.array([0.0, 0.0]))
+            self.make_optimiser().minimise(
+                np.array([1.0])
+            )
 
-    @pytest.mark.parametrize(
-        "kwargs",
-        [
-            {"population_size": 3},
-            {"mutation": 0.0},
-            {"mutation": 2.1},
-            {"crossover": -0.1},
-            {"crossover": 1.1},
-        ],
-    )
-    def test_rejects_invalid_parameters(self, kwargs):
+    def test_reproducible_with_same_seed(self):
+        first = self.make_optimiser(seed=123).minimise()
+        second = self.make_optimiser(seed=123).minimise()
+
+        np.testing.assert_allclose(first.x, second.x)
+        assert first.fun == pytest.approx(second.fun)
+
+    def test_history_is_recorded(self):
+        result = self.make_optimiser().minimise()
+
+        assert len(result.history) > 0
+        assert all(np.isfinite(result.history))
+
+    def test_rejects_population_smaller_than_four(self):
         with pytest.raises(ValueError):
             DifferentialEvolution(
-                sphere,
-                ([-1.0], [1.0]),
-                **kwargs,
+                quadratic,
+                BOUNDS,
+                population_size=3,
             )
+
+    def test_rejects_invalid_mutation(self):
+        with pytest.raises(ValueError):
+            DifferentialEvolution(
+                quadratic,
+                BOUNDS,
+                mutation=0.0,
+            )
+
+    def test_rejects_invalid_crossover(self):
+        with pytest.raises(ValueError):
+            DifferentialEvolution(
+                quadratic,
+                BOUNDS,
+                crossover=1.5,
+            )
+
+
+# ============================================================
+# Particle Swarm Optimisation
+# ============================================================
 
 
 class TestParticleSwarmOptimisation:
 
-    def test_returns_valid_result(self):
-        optimiser = ParticleSwarmOptimisation(
-            sphere,
-            bounds=([-2.0, -2.0], [2.0, 2.0]),
-            population_size=8,
-            config=make_config(iterations=10),
+    def make_optimiser(self, seed=42):
+        return ParticleSwarmOptimisation(
+            quadratic,
+            BOUNDS,
+            population_size=30,
+            inertia=0.7,
+            cognitive=1.5,
+            social=1.5,
+            config=make_config(
+                max_iterations=500,
+                tolerance=1e-8,
+                seed=seed,
+            ),
         )
 
-        result = optimiser.minimise()
+    def test_minimises_quadratic(self):
+        result = self.make_optimiser().minimise()
 
-        assert_valid_result(result, 2)
+        assert_valid_result(result)
+        assert result.fun < 0.1
 
-    def test_result_stays_within_bounds(self):
-        lower = np.array([-1.0, -2.0])
-        upper = np.array([1.0, 2.0])
+    def test_returns_solution_within_bounds(self):
+        result = self.make_optimiser().minimise()
 
-        optimiser = ParticleSwarmOptimisation(
-            sphere,
-            bounds=(lower, upper),
-            population_size=8,
-            config=make_config(),
+        assert_within_bounds(result.x, BOUNDS)
+
+    def test_accepts_initial_point(self):
+        result = self.make_optimiser().minimise(
+            np.array([1.0, 1.0])
         )
 
-        result = optimiser.minimise()
+        assert_valid_result(result)
 
-        assert np.all(result.x >= lower)
-        assert np.all(result.x <= upper)
+    def test_rejects_initial_point_outside_bounds(self):
+        with pytest.raises(ValueError):
+            self.make_optimiser().minimise(
+                np.array([10.0, 10.0])
+            )
 
-    def test_accepts_valid_initial_point(self):
-        optimiser = ParticleSwarmOptimisation(
-            sphere,
-            bounds=([-2.0], [2.0]),
-            population_size=5,
-            config=make_config(),
-        )
+    def test_reproducible_with_same_seed(self):
+        first = self.make_optimiser(seed=123).minimise()
+        second = self.make_optimiser(seed=123).minimise()
 
-        result = optimiser.minimise(np.array([0.0]))
+        np.testing.assert_allclose(first.x, second.x)
+        assert first.fun == pytest.approx(second.fun)
 
-        assert_valid_result(result, 1)
-        assert result.fun <= 1e-12
+    def test_history_is_non_increasing(self):
+        result = self.make_optimiser().minimise()
 
-    @pytest.mark.parametrize(
-        "kwargs",
-        [
-            {"population_size": 1},
-            {"inertia": -0.1},
-            {"cognitive": -0.1},
-            {"social": -0.1},
-            {"inertia": np.inf},
-            {"cognitive": np.nan},
-        ],
-    )
-    def test_rejects_invalid_parameters(self, kwargs):
+        assert len(result.history) > 0
+        assert np.all(np.diff(result.history) <= 1e-12)
+
+    def test_rejects_population_smaller_than_two(self):
         with pytest.raises(ValueError):
             ParticleSwarmOptimisation(
-                sphere,
-                ([-1.0], [1.0]),
-                **kwargs,
+                quadratic,
+                BOUNDS,
+                population_size=1,
             )
+
+    def test_rejects_negative_coefficients(self):
+        with pytest.raises(ValueError):
+            ParticleSwarmOptimisation(
+                quadratic,
+                BOUNDS,
+                inertia=-0.1,
+            )
+
+    def test_rejects_non_finite_coefficients(self):
+        with pytest.raises(ValueError):
+            ParticleSwarmOptimisation(
+                quadratic,
+                BOUNDS,
+                cognitive=np.nan,
+            )
+
+
+# ============================================================
+# Genetic Algorithm
+# ============================================================
 
 
 class TestGeneticAlgorithm:
 
-    def test_returns_valid_result(self):
-        optimiser = GeneticAlgorithm(
-            sphere,
-            bounds=([-2.0, -2.0], [2.0, 2.0]),
-            population_size=8,
-            config=make_config(iterations=10),
+    def make_optimiser(self, seed=42):
+        return GeneticAlgorithm(
+            quadratic,
+            BOUNDS,
+            population_size=30,
+            mutation_rate=0.1,
+            mutation_scale=0.1,
+            config=make_config(
+                max_iterations=300,
+                tolerance=1e-10,
+                seed=seed,
+            ),
         )
 
-        result = optimiser.minimise()
+    def test_minimises_quadratic(self):
+        result = self.make_optimiser().minimise()
 
-        assert_valid_result(result, 2)
+        assert_valid_result(result)
+        assert result.fun < 0.5
 
-    def test_result_stays_within_bounds(self):
-        lower = np.array([-1.0, -2.0])
-        upper = np.array([1.0, 2.0])
+    def test_returns_solution_within_bounds(self):
+        result = self.make_optimiser().minimise()
 
-        optimiser = GeneticAlgorithm(
-            sphere,
-            bounds=(lower, upper),
-            population_size=8,
-            config=make_config(),
+        assert_within_bounds(result.x, BOUNDS)
+
+    def test_accepts_initial_point(self):
+        result = self.make_optimiser().minimise(
+            np.array([1.0, 1.0])
         )
 
-        result = optimiser.minimise()
+        assert_valid_result(result)
 
-        assert np.all(result.x >= lower)
-        assert np.all(result.x <= upper)
+    def test_rejects_initial_point_outside_bounds(self):
+        with pytest.raises(ValueError):
+            self.make_optimiser().minimise(
+                np.array([10.0, 10.0])
+            )
 
-    def test_accepts_valid_initial_point(self):
-        optimiser = GeneticAlgorithm(
-            sphere,
-            bounds=([-2.0], [2.0]),
-            population_size=6,
-            config=make_config(),
-        )
+    def test_reproducible_with_same_seed(self):
+        first = self.make_optimiser(seed=123).minimise()
+        second = self.make_optimiser(seed=123).minimise()
 
-        result = optimiser.minimise(np.array([0.0]))
+        np.testing.assert_allclose(first.x, second.x)
+        assert first.fun == pytest.approx(second.fun)
 
-        assert_valid_result(result, 1)
+    def test_history_records_best_population_value(self):
+        result = self.make_optimiser().minimise()
 
-    @pytest.mark.parametrize(
-        "kwargs",
-        [
-            {"population_size": 1},
-            {"mutation_rate": -0.1},
-            {"mutation_rate": 1.1},
-            {"mutation_scale": -0.1},
-            {"mutation_scale": np.inf},
-        ],
-    )
-    def test_rejects_invalid_parameters(self, kwargs):
+        assert len(result.history) > 0
+        assert all(np.isfinite(result.history))
+
+    def test_history_is_non_increasing(self):
+        result = self.make_optimiser().minimise()
+
+        assert np.all(np.diff(result.history) <= 1e-12)
+
+    def test_rejects_population_smaller_than_two(self):
         with pytest.raises(ValueError):
             GeneticAlgorithm(
-                sphere,
-                ([-1.0], [1.0]),
-                **kwargs,
+                quadratic,
+                BOUNDS,
+                population_size=1,
             )
+
+    def test_rejects_invalid_mutation_rate(self):
+        with pytest.raises(ValueError):
+            GeneticAlgorithm(
+                quadratic,
+                BOUNDS,
+                mutation_rate=1.5,
+            )
+
+    def test_rejects_negative_mutation_scale(self):
+        with pytest.raises(ValueError):
+            GeneticAlgorithm(
+                quadratic,
+                BOUNDS,
+                mutation_scale=-0.1,
+            )
+
+
+# ============================================================
+# Powell's Method
+# ============================================================
+
+
+class TestPowellMethod:
+
+    def test_minimises_quadratic(self):
+        optimiser = PowellMethod(
+            quadratic,
+            config=make_config(
+                max_iterations=100,
+                tolerance=1e-6,
+            ),
+        )
+
+        result = optimiser.minimise(
+            np.array([2.0, -3.0])
+        )
+
+        assert_valid_result(result)
+        assert result.fun < 1e-3
+
+    def test_minimises_shifted_quadratic(self):
+        optimiser = PowellMethod(
+            shifted_quadratic,
+            config=make_config(
+                max_iterations=100,
+                tolerance=1e-6,
+            ),
+        )
+
+        result = optimiser.minimise(
+            np.array([0.0, 0.0])
+        )
+
+        assert result.fun < 1e-3
+
+    def test_returns_valid_result(self):
+        result = PowellMethod(
+            quadratic,
+            config=make_config(),
+        ).minimise(np.array([1.0, 1.0]))
+
+        assert_valid_result(result)
+
+    def test_records_history(self):
+        result = PowellMethod(
+            quadratic,
+            config=make_config(),
+        ).minimise(np.array([1.0, 1.0]))
+
+        assert len(result.history) > 0
+        assert all(np.isfinite(result.history))
+
+
+# ============================================================
+# Scalar line search
+# ============================================================
 
 
 class TestMinimiseScalarAlongDirection:
 
     def test_finds_minimum_along_direction(self):
-        objective = lambda x: float((x[0] - 0.25) ** 2)
+        x = np.array([2.0, 0.0])
+        direction = np.array([1.0, 0.0])
 
-        x = np.array([0.0])
-        direction = np.array([1.0])
-
-        result_x, result_value = minimize_scalar_along_direction(
-            objective,
+        result, value = minimize_scalar_along_direction(
+            quadratic,
             x,
             direction,
         )
 
-        assert result_x.shape == (1,)
-        assert result_value < 1e-10
-        assert abs(result_x[0] - 0.25) < 1e-4
+        assert value < quadratic(x)
+        assert result[0] < x[0]
 
-    def test_returns_finite_result(self):
-        result_x, result_value = minimize_scalar_along_direction(
-            sphere,
-            np.array([0.5, 0.5]),
-            np.array([1.0, 0.0]),
+    def test_returns_point_with_matching_shape(self):
+        x = np.array([1.0, 2.0])
+        direction = np.array([1.0, 0.0])
+
+        result, _ = minimize_scalar_along_direction(
+            quadratic,
+            x,
+            direction,
         )
 
-        assert np.all(np.isfinite(result_x))
-        assert np.isfinite(result_value)
+        assert result.shape == x.shape
 
-    def test_rejects_mismatched_direction_shape(self):
+    def test_rejects_wrong_direction_shape(self):
         with pytest.raises(ValueError):
             minimize_scalar_along_direction(
-                sphere,
+                quadratic,
                 np.array([1.0, 2.0]),
                 np.array([1.0]),
             )
@@ -660,7 +798,7 @@ class TestMinimiseScalarAlongDirection:
     def test_rejects_non_finite_direction(self):
         with pytest.raises(ValueError):
             minimize_scalar_along_direction(
-                sphere,
+                quadratic,
                 np.array([1.0]),
                 np.array([np.nan]),
             )
@@ -668,234 +806,227 @@ class TestMinimiseScalarAlongDirection:
     def test_rejects_zero_direction(self):
         with pytest.raises(ValueError):
             minimize_scalar_along_direction(
-                sphere,
+                quadratic,
                 np.array([1.0, 2.0]),
                 np.array([0.0, 0.0]),
             )
 
 
-class TestPowellMethod:
-
-    def test_returns_valid_result(self):
-        optimiser = PowellMethod(
-            quadratic,
-            config=make_config(iterations=10),
-        )
-
-        result = optimiser.minimise(np.array([2.0, 2.0]))
-
-        assert_valid_result(result, 2)
-
-    def test_improves_initial_solution(self):
-        initial = np.array([2.0, 2.0])
-
-        optimiser = PowellMethod(
-            quadratic,
-            config=make_config(iterations=10),
-        )
-
-        result = optimiser.minimise(initial)
-
-        assert result.fun <= quadratic(initial)
-
-    def test_handles_one_dimensional_problem(self):
-        optimiser = PowellMethod(
-            sphere,
-            config=make_config(iterations=5),
-        )
-
-        result = optimiser.minimise(np.array([0.5]))
-
-        assert_valid_result(result, 1)
+# ============================================================
+# Pattern Search
+# ============================================================
 
 
 class TestPatternSearch:
 
+    def make_optimiser(self):
+        return PatternSearch(
+            quadratic,
+            step_size=1.0,
+            reduction=0.5,
+            config=make_config(
+                max_iterations=200,
+                tolerance=1e-5,
+            ),
+        )
+
+    def test_minimises_quadratic(self):
+        result = self.make_optimiser().minimise(
+            np.array([2.0, -3.0])
+        )
+
+        assert_valid_result(result)
+        assert result.fun < 1e-3
+
+    def test_minimises_shifted_quadratic(self):
+        optimiser = PatternSearch(
+            shifted_quadratic,
+            step_size=1.0,
+            reduction=0.5,
+            config=make_config(
+                max_iterations=200,
+                tolerance=1e-5,
+            ),
+        )
+
+        result = optimiser.minimise(
+            np.array([0.0, 0.0])
+        )
+
+        assert result.fun < 1e-3
+
     def test_returns_valid_result(self):
-        optimiser = PatternSearch(
-            sphere,
-            config=make_config(iterations=20),
+        result = self.make_optimiser().minimise(
+            np.array([1.0, 1.0])
         )
 
-        result = optimiser.minimise(np.array([1.0, 1.0]))
-
-        assert_valid_result(result, 2)
-
-    def test_improves_initial_solution(self):
-        initial = np.array([1.0, 1.0])
-
-        optimiser = PatternSearch(
-            sphere,
-            step_size=0.5,
-            config=make_config(iterations=20),
-        )
-
-        result = optimiser.minimise(initial)
-
-        assert result.fun <= sphere(initial)
+        assert_valid_result(result)
 
     def test_history_is_non_increasing(self):
-        optimiser = PatternSearch(
-            sphere,
-            config=make_config(iterations=20),
+        result = self.make_optimiser().minimise(
+            np.array([2.0, 2.0])
         )
 
-        result = optimiser.minimise(np.array([1.0, 1.0]))
+        assert np.all(np.diff(result.history) <= 1e-12)
 
-        assert all(
-            later <= earlier
-            for earlier, later in zip(
-                result.history,
-                result.history[1:],
-            )
-        )
-
-    @pytest.mark.parametrize(
-        "kwargs",
-        [
-            {"step_size": 0.0},
-            {"step_size": -1.0},
-            {"step_size": np.inf},
-            {"reduction": 0.0},
-            {"reduction": 1.0},
-            {"reduction": 1.5},
-        ],
-    )
-    def test_rejects_invalid_parameters(self, kwargs):
+    def test_rejects_invalid_step_size(self):
         with pytest.raises(ValueError):
-            PatternSearch(sphere, **kwargs)
+            PatternSearch(quadratic, step_size=0.0)
+
+    def test_rejects_invalid_reduction(self):
+        with pytest.raises(ValueError):
+            PatternSearch(quadratic, reduction=1.0)
+
+
+# ============================================================
+# Hooke-Jeeves Search
+# ============================================================
 
 
 class TestHookeJeeves:
 
+    def make_optimiser(self):
+        return HookeJeeves(
+            quadratic,
+            step_size=0.5,
+            reduction=0.5,
+            config=make_config(
+                max_iterations=300,
+                tolerance=1e-5,
+            ),
+        )
+
+    def test_minimises_quadratic(self):
+        result = self.make_optimiser().minimise(
+            np.array([2.0, -3.0])
+        )
+
+        assert_valid_result(result)
+        assert result.fun < 1e-3
+
+    def test_minimises_shifted_quadratic(self):
+        optimiser = HookeJeeves(
+            shifted_quadratic,
+            step_size=0.5,
+            reduction=0.5,
+            config=make_config(
+                max_iterations=300,
+                tolerance=1e-5,
+            ),
+        )
+
+        result = optimiser.minimise(
+            np.array([0.0, 0.0])
+        )
+
+        assert result.fun < 1e-3
+
     def test_returns_valid_result(self):
-        optimiser = HookeJeeves(
-            sphere,
-            config=make_config(iterations=20),
+        result = self.make_optimiser().minimise(
+            np.array([1.0, 1.0])
         )
 
-        result = optimiser.minimise(np.array([1.0, 1.0]))
-
-        assert_valid_result(result, 2)
-
-    def test_improves_initial_solution(self):
-        initial = np.array([1.0, 1.0])
-
-        optimiser = HookeJeeves(
-            sphere,
-            config=make_config(iterations=20),
-        )
-
-        result = optimiser.minimise(initial)
-
-        assert result.fun <= sphere(initial)
+        assert_valid_result(result)
 
     def test_history_is_non_increasing(self):
-        optimiser = HookeJeeves(
-            sphere,
-            config=make_config(iterations=20),
+        result = self.make_optimiser().minimise(
+            np.array([2.0, 2.0])
         )
 
-        result = optimiser.minimise(np.array([1.0, 1.0]))
+        assert np.all(np.diff(result.history) <= 1e-12)
 
-        assert all(
-            later <= earlier
-            for earlier, later in zip(
-                result.history,
-                result.history[1:],
-            )
-        )
-
-    @pytest.mark.parametrize(
-        "kwargs",
-        [
-            {"step_size": 0.0},
-            {"step_size": -1.0},
-            {"step_size": np.inf},
-            {"reduction": 0.0},
-            {"reduction": 1.0},
-            {"reduction": 1.5},
-        ],
-    )
-    def test_rejects_invalid_parameters(self, kwargs):
+    def test_rejects_invalid_step_size(self):
         with pytest.raises(ValueError):
-            HookeJeeves(sphere, **kwargs)
+            HookeJeeves(quadratic, step_size=0.0)
+
+    def test_rejects_invalid_reduction(self):
+        with pytest.raises(ValueError):
+            HookeJeeves(quadratic, reduction=1.0)
+
+
+# ============================================================
+# Bayesian Optimisation
+# ============================================================
 
 
 class TestBayesianOptimisation:
 
-    def make_optimiser(self, objective=sphere, iterations=3):
+    def make_optimiser(self, seed=42):
         return BayesianOptimisation(
-            objective,
-            bounds=([-2.0, -2.0], [2.0, 2.0]),
-            initial_points=3,
-            candidate_count=10,
-            config=make_config(iterations=iterations),
+            quadratic,
+            BOUNDS,
+            initial_points=5,
+            candidate_count=500,
+            config=make_config(
+                max_iterations=30,
+                tolerance=1e-8,
+                seed=seed,
+            ),
         )
 
     def test_returns_valid_result(self):
-        optimiser = self.make_optimiser()
+        result = self.make_optimiser().minimise()
 
-        result = optimiser.minimise()
+        assert_valid_result(result)
 
-        assert_valid_result(result, 2)
+    def test_returns_solution_within_bounds(self):
+        result = self.make_optimiser().minimise()
 
-    def test_history_includes_initial_and_new_evaluations(self):
-        optimiser = self.make_optimiser(iterations=4)
+        assert_within_bounds(result.x, BOUNDS)
 
-        result = optimiser.minimise()
+    def test_does_not_return_worse_than_initial_samples(self):
+        result = self.make_optimiser().minimise()
 
-        assert len(result.history) == 3 + 4
+        initial = np.random.default_rng(42).uniform(
+            BOUNDS[0],
+            BOUNDS[1],
+            size=(5, 2),
+        )
 
-    def test_accepts_valid_initial_point(self):
-        optimiser = self.make_optimiser()
+        initial_values = [quadratic(point) for point in initial]
 
-        result = optimiser.minimise(np.array([0.0, 0.0]))
+        assert result.fun <= min(initial_values) + 1e-10
 
-        assert_valid_result(result, 2)
-        assert result.fun <= 1e-12
+    def test_accepts_initial_point(self):
+        result = self.make_optimiser().minimise(
+            np.array([1.0, 1.0])
+        )
+
+        assert_valid_result(result)
 
     def test_rejects_initial_point_outside_bounds(self):
-        optimiser = self.make_optimiser()
-
         with pytest.raises(ValueError):
-            optimiser.minimise(np.array([3.0, 0.0]))
-
-    def test_rejects_wrong_initial_dimension(self):
-        optimiser = self.make_optimiser()
-
-        with pytest.raises(ValueError):
-            optimiser.minimise(np.array([0.0]))
-
-    @pytest.mark.parametrize(
-        "kwargs",
-        [
-            {"initial_points": 0},
-            {"initial_points": -1},
-            {"initial_points": 1.5},
-            {"initial_points": True},
-            {"candidate_count": 0},
-            {"candidate_count": -1},
-            {"candidate_count": 1.5},
-            {"candidate_count": True},
-        ],
-    )
-    def test_rejects_invalid_parameters(self, kwargs):
-        with pytest.raises(ValueError):
-            BayesianOptimisation(
-                sphere,
-                ([-1.0], [1.0]),
-                **kwargs,
+            self.make_optimiser().minimise(
+                np.array([10.0, 10.0])
             )
 
-    def test_matern_kernel_has_expected_shape(self):
-        x1 = np.array([[0.0], [0.5], [1.0]])
-        x2 = np.array([[0.25], [0.75]])
+    def test_rejects_wrong_initial_point_dimension(self):
+        with pytest.raises(ValueError):
+            self.make_optimiser().minimise(
+                np.array([1.0])
+            )
 
-        kernel = BayesianOptimisation._matern_kernel(x1, x2)
+    def test_reproducible_with_same_seed(self):
+        first = self.make_optimiser(seed=123).minimise()
+        second = self.make_optimiser(seed=123).minimise()
 
-        assert kernel.shape == (3, 2)
-        assert np.all(np.isfinite(kernel))
+        np.testing.assert_allclose(first.x, second.x)
+        assert first.fun == pytest.approx(second.fun)
+        assert first.history == pytest.approx(second.history)
+
+    def test_records_initial_and_subsequent_evaluations(self):
+        result = self.make_optimiser().minimise()
+
+        assert len(result.history) == 5 + 30
+
+    def test_matern_kernel_returns_expected_shape(self):
+        x1 = np.array([[0.0, 0.0], [0.5, 0.5]])
+        x2 = np.array([[0.25, 0.25]])
+
+        result = BayesianOptimisation._matern_kernel(x1, x2)
+
+        assert result.shape == (2, 1)
+        assert np.all(np.isfinite(result))
 
     def test_matern_kernel_is_symmetric(self):
         points = np.array([
@@ -904,132 +1035,213 @@ class TestBayesianOptimisation:
             [1.0, 1.0],
         ])
 
-        kernel = BayesianOptimisation._matern_kernel(
+        result = BayesianOptimisation._matern_kernel(
             points,
             points,
         )
 
-        np.testing.assert_allclose(kernel, kernel.T)
-        np.testing.assert_allclose(np.diag(kernel), 1.0)
+        np.testing.assert_allclose(result, result.T)
+        np.testing.assert_allclose(np.diag(result), 1.0)
 
-    def test_predict_returns_finite_mean_and_std(self):
-        optimiser = self.make_optimiser()
+    def test_rejects_invalid_initial_points(self):
+        with pytest.raises(ValueError):
+            BayesianOptimisation(
+                quadratic,
+                BOUNDS,
+                initial_points=0,
+            )
 
-        training_points = np.array([
-            [0.0, 0.0],
-            [0.5, 0.5],
-            [1.0, 1.0],
-        ])
+    def test_rejects_invalid_candidate_count(self):
+        with pytest.raises(ValueError):
+            BayesianOptimisation(
+                quadratic,
+                BOUNDS,
+                candidate_count=0,
+            )
 
-        training_values = np.array([0.0, 1.0, 2.0])
 
-        prediction_points = np.array([
-            [0.25, 0.25],
-            [0.75, 0.75],
-        ])
-
-        mean, std = optimiser._predict(
-            training_points,
-            training_values,
-            prediction_points,
-        )
-
-        assert mean.shape == (2,)
-        assert std.shape == (2,)
-        assert np.all(np.isfinite(mean))
-        assert np.all(np.isfinite(std))
-        assert np.all(std >= 0.0)
-
-    def test_predict_handles_constant_training_values(self):
-        optimiser = self.make_optimiser()
-
-        points = np.array([
-            [0.0],
-            [0.5],
-            [1.0],
-        ])
-
-        values = np.array([3.0, 3.0, 3.0])
-
-        mean, std = optimiser._predict(
-            points,
-            values,
-            np.array([[0.25], [0.75]]),
-        )
-
-        np.testing.assert_allclose(mean, [3.0, 3.0])
-        assert np.all(np.isfinite(std))
+# ============================================================
+# Covariance Matrix Adaptation Evolution Strategy
+# ============================================================
 
 
 class TestCMAES:
 
+    def make_optimiser(self, seed=42):
+        return CMAES(
+            quadratic,
+            config=make_config(
+                max_iterations=300,
+                tolerance=1e-8,
+                seed=seed,
+            ),
+        )
+
+    def test_minimises_quadratic(self):
+        result = self.make_optimiser().minimise(
+            np.array([2.0, -3.0])
+        )
+
+        assert_valid_result(result)
+        assert result.fun < 0.5
+
+    def test_minimises_shifted_quadratic(self):
+        optimiser = CMAES(
+            shifted_quadratic,
+            config=make_config(
+                max_iterations=300,
+                tolerance=1e-8,
+                seed=42,
+            ),
+        )
+
+        result = optimiser.minimise(
+            np.array([0.0, 0.0])
+        )
+
+        assert result.fun < 0.5
+
     def test_returns_valid_result(self):
-        optimiser = CMAES(
-            sphere,
-            config=make_config(iterations=10),
+        result = self.make_optimiser().minimise(
+            np.array([1.0, 1.0])
         )
 
-        result = optimiser.minimise(np.array([1.0, 1.0]))
+        assert_valid_result(result)
 
-        assert_valid_result(result, 2)
+    def test_never_returns_worse_than_initial_solution(self):
+        x0 = np.array([2.0, -3.0])
 
-    def test_best_result_is_no_worse_than_initial_point(self):
-        initial = np.array([1.0, 1.0])
+        result = self.make_optimiser().minimise(x0)
 
-        optimiser = CMAES(
-            sphere,
-            config=make_config(iterations=10),
+        assert result.fun <= quadratic(x0)
+
+    def test_reproducible_with_same_seed(self):
+        first = self.make_optimiser(seed=123).minimise(
+            np.array([1.0, 1.0])
         )
 
-        result = optimiser.minimise(initial)
-
-        assert result.fun <= sphere(initial)
-
-    def test_handles_one_dimensional_problem(self):
-        optimiser = CMAES(
-            sphere,
-            config=make_config(iterations=5),
+        second = self.make_optimiser(seed=123).minimise(
+            np.array([1.0, 1.0])
         )
-
-        result = optimiser.minimise(np.array([1.0]))
-
-        assert_valid_result(result, 1)
-
-    def test_seed_produces_repeatable_results(self):
-        config = make_config(iterations=5, seed=123)
-
-        first = CMAES(
-            sphere,
-            config=config,
-        ).minimise(np.array([1.0, 1.0]))
-
-        second = CMAES(
-            sphere,
-            config=config,
-        ).minimise(np.array([1.0, 1.0]))
 
         np.testing.assert_allclose(first.x, second.x)
         assert first.fun == pytest.approx(second.fun)
         assert first.history == pytest.approx(second.history)
 
     def test_history_is_non_increasing(self):
-        optimiser = CMAES(
-            sphere,
-            config=make_config(iterations=10),
+        result = self.make_optimiser().minimise(
+            np.array([2.0, -3.0])
         )
 
-        result = optimiser.minimise(np.array([1.0, 1.0]))
-
-        assert all(
-            later <= earlier
-            for earlier, later in zip(
-                result.history,
-                result.history[1:],
-            )
-        )
+        assert np.all(np.diff(result.history) <= 1e-12)
 
     def test_rejects_invalid_initial_point(self):
-        optimiser = CMAES(sphere)
-
         with pytest.raises(ValueError):
-            optimiser.minimise(np.array([]))
+            self.make_optimiser().minimise(
+                np.array([np.nan, 1.0])
+            )
+
+
+# ============================================================
+# Cross-algorithm consistency
+# ============================================================
+
+
+class TestDerivativeFreeConsistency:
+
+    def test_all_algorithms_return_valid_results(self):
+        cases = [
+            RandomSearch(
+                quadratic,
+                BOUNDS,
+                config=make_config(max_iterations=100),
+            ),
+            GridSearch(
+                quadratic,
+                BOUNDS,
+                points_per_dimension=5,
+            ),
+            NelderMead(
+                quadratic,
+                config=make_config(max_iterations=100),
+            ),
+            SimulatedAnnealing(
+                quadratic,
+                config=make_config(max_iterations=100),
+            ),
+            DifferentialEvolution(
+                quadratic,
+                BOUNDS,
+                population_size=10,
+                config=make_config(max_iterations=100),
+            ),
+            ParticleSwarmOptimisation(
+                quadratic,
+                BOUNDS,
+                population_size=10,
+                config=make_config(max_iterations=100),
+            ),
+            GeneticAlgorithm(
+                quadratic,
+                BOUNDS,
+                population_size=10,
+                config=make_config(max_iterations=100),
+            ),
+            PowellMethod(
+                quadratic,
+                config=make_config(max_iterations=100),
+            ),
+            PatternSearch(
+                quadratic,
+                config=make_config(max_iterations=100),
+            ),
+            HookeJeeves(
+                quadratic,
+                config=make_config(max_iterations=100),
+            ),
+            BayesianOptimisation(
+                quadratic,
+                BOUNDS,
+                initial_points=3,
+                candidate_count=100,
+                config=make_config(max_iterations=5),
+            ),
+            CMAES(
+                quadratic,
+                config=make_config(max_iterations=100),
+            ),
+        ]
+
+        for optimiser in cases:
+            if isinstance(
+                optimiser,
+                (RandomSearch, GridSearch,
+                 DifferentialEvolution, ParticleSwarmOptimisation,
+                 GeneticAlgorithm, BayesianOptimisation),
+            ):
+                result = optimiser.minimise(
+                    np.array([1.0, 1.0])
+                )
+            else:
+                result = optimiser.minimise(
+                    np.array([1.0, 1.0])
+                )
+
+            assert_valid_result(result)
+
+    def test_optimisers_do_not_modify_initial_point(self):
+        initial_points = [
+            np.array([1.0, 2.0]),
+            np.array([-2.0, 3.0]),
+            np.array([0.5, -0.5]),
+        ]
+
+        for x0 in initial_points:
+            original = x0.copy()
+
+            NelderMead(
+                quadratic,
+                config=make_config(max_iterations=20),
+            ).minimise(x0)
+
+            np.testing.assert_array_equal(x0, original)

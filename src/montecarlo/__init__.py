@@ -186,6 +186,9 @@ from .optimisation import (
 __all__ = [
     "__version__",
 
+    # Simulation API
+
+
     # Simulation: Core
     "SimulationConfig",
     "SimulationContext",
@@ -264,6 +267,10 @@ __all__ = [
     "parallel_estimate_mean",
 
     # Optimisation: Base
+
+    # Optimisation API
+
+    # Base
     "Array",
     "ObjectiveFunction",
     "evaluate_objective",

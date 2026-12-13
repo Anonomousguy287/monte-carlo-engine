@@ -15,6 +15,15 @@ pybind11_add_module(_core
     src/estimators.cpp
     src/sampling.cpp
     src/variance_reduction.cpp
+    src/control_variates.cpp
+    src/importance_sampling.cpp
+    src/statistics.cpp
+    src/importance_diagnostics.cpp
+    src/distributions.cpp
+    src/numerical_utils.cpp
+    src/convergence.cpp
+    src/parallel.cpp
+    src/random_walks.cpp
 )
 
 target_include_directories(_core PRIVATE include)
@@ -43,10 +52,28 @@ if(BUILD_TESTING)
         ../tests/cpp/test_estimators.cpp
         ../tests/cpp/test_sampling.cpp
         ../tests/cpp/test_variance_reduction.cpp
+        ../tests/cpp/test_control_variates.cpp
+        ../tests/cpp/test_importance_sampling.cpp
+        ../tests/cpp/test_statistics.cpp
+        ../tests/cpp/test_importance_diagnostics.cpp
+        ../tests/cpp/test_distributions.cpp
+        ../tests/cpp/test_numerical_utils.cpp
+        ../tests/cpp/test_convergence.cpp
+        ../tests/cpp/test_parallel.cpp
+        ../tests/cpp/test_random_walks.cpp
         src/random.cpp
         src/estimators.cpp
         src/sampling.cpp
         src/variance_reduction.cpp
+        src/control_variates.cpp
+        src/importance_sampling.cpp
+        src/statistics.cpp
+        src/importance_diagnostics.cpp
+        src/distributions.cpp
+        src/numerical_utils.cpp
+        src/convergence.cpp
+        src/parallel.cpp
+        src/random_walks.cpp
     )
 
     target_include_directories(cpp_tests PRIVATE include)
@@ -55,4 +82,5 @@ if(BUILD_TESTING)
 
     include(GoogleTest)
     gtest_discover_tests(cpp_tests)
+    
 endif()
