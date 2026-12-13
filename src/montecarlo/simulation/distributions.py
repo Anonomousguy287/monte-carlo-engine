@@ -357,7 +357,7 @@ class Gamma(ContinuousDistribution):
     def cdf(self, x):
         x = np.asarray(x)
         func = lambda v: _regularized_gamma_p(self.shape, v / self.scale) if v > 0 else 0.0
-        return np.vectorize(func)(x)
+        return np.vectorize(func, otypes=[float])(x)
 
     @property
     def mean(self) -> float:
@@ -548,7 +548,7 @@ class ChiSquared(ContinuousDistribution):
     def cdf(self, x):
         x = np.asarray(x)
         func = lambda v: _regularized_gamma_p(self.df / 2, v / 2) if v > 0 else 0.0
-        return np.vectorize(func)(x)
+        return np.vectorize(func, otypes=[float])(x)
 
     @property
     def mean(self) -> float:
