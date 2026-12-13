@@ -22,18 +22,39 @@ def _validate_confidence(confidence: float) -> None:
 
 
 def _as_sample_vector(values, samples: int, name: str) -> np.ndarray:
-    """Convert output to an array and require one value per sample."""
-    values = np.asarray(values, dtype=float)
+    """Convert output to a finite real-valued sample vector."""
+    values = np.asarray(values)
+
+    if np.iscomplexobj(values):
+        raise ValueError(f"{name} must contain real values")
+
+    try:
+        values = np.asarray(values, dtype=float)
+    except (TypeError, ValueError) as exc:
+        raise TypeError(f"{name} must contain numeric values") from exc
+
     if values.shape != (samples,):
-        raise ValueError(f"{name} must return a 1D array of shape ({samples},)")
+        raise ValueError(
+            f"{name} must return a 1D array of shape ({samples},)"
+        )
+
     if not np.all(np.isfinite(values)):
         raise ValueError(f"{name} returned non-finite values")
+
     return values
 
 
 def _summarise(values: np.ndarray, confidence: float) -> Estimate:
     """Calculate the estimate, standard error, and normal confidence interval."""
-    values = np.asarray(values, dtype=float)
+    values = np.asarray(values)
+
+    if np.iscomplexobj(values):
+        raise ValueError("Observations must contain real values")
+
+    try:
+        values = np.asarray(values, dtype=float)
+    except (TypeError, ValueError) as exc:
+        raise TypeError("Observations must be numeric") from exc
 
     _validate_confidence(confidence)
 
@@ -96,6 +117,8 @@ def estimate_antithetic_uniform(
     return _summarise(y_avg, confidence)
 
 
+
+
 def estimate_control_variates(
     function: Callable[[np.ndarray], np.ndarray],
     control: Callable[[np.ndarray], np.ndarray],
@@ -108,55 +131,115 @@ def estimate_control_variates(
 ) -> Estimate:
     """Estimate E[function(X)] using a control variate with known mean.
 
-    If ``pilot_samples`` is supplied, the control coefficient is estimated
-    from an independent pilot sample. Otherwise it is estimated from the
-    main sample.
+    If pilot_samples is provided, the control coefficient is estimated
+    from an independent pilot sample.
+
+    Otherwise, the coefficient is estimated from the main sample, which
+    can introduce finite-sample bias.
+
+    Pilot observations are additional and are not included in samples.
     """
     _validate_samples(samples)
     _validate_confidence(confidence)
 
-    if not np.isscalar(control_mean) or not np.isfinite(control_mean):
-        raise ValueError("control_mean must be finite")
+    if not np.isscalar(control_mean) or np.iscomplexobj(control_mean):
+        raise ValueError("control_mean must be a finite real scalar")
+
+    if not np.isfinite(control_mean):
+        raise ValueError("control_mean must be a finite real scalar")
+
+    if not callable(function):
+        raise TypeError("function must be callable")
+    if not callable(control):
+        raise TypeError("control must be callable")
+    if not callable(sampler):
+        raise TypeError("sampler must be callable")
 
     if pilot_samples is not None:
         _validate_samples(pilot_samples, "pilot_samples")
 
     rng = np.random.default_rng(seed)
+    c = None
 
-    # Estimate the control coefficient using an independent pilot run,
-    # when requested.
     if pilot_samples is not None:
         x_pilot = _as_sample_vector(
-            sampler(pilot_samples, rng), pilot_samples, "sampler"
+            sampler(pilot_samples, rng),
+            pilot_samples,
+            "sampler",
         )
         y_pilot = _as_sample_vector(
-            function(x_pilot), pilot_samples, "function"
+            function(x_pilot),
+            pilot_samples,
+            "function",
         )
         z_pilot = _as_sample_vector(
-            control(x_pilot), pilot_samples, "control"
+            control(x_pilot),
+            pilot_samples,
+            "control",
         )
 
-        cov_pilot = np.cov(y_pilot, z_pilot)
-        var_z_pilot = cov_pilot[1, 1]
-        c = cov_pilot[0, 1] / var_z_pilot if var_z_pilot > 0 else 0.0
-    else:
-        c = None
+        with np.errstate(over="ignore", invalid="ignore"):
+            var_z_pilot = float(np.var(z_pilot, ddof=1))
 
-    # Generate the main sample.
-    x = _as_sample_vector(sampler(samples, rng), samples, "sampler")
-    y = _as_sample_vector(function(x), samples, "function")
-    z = _as_sample_vector(control(x), samples, "control")
+            if np.isinf(var_z_pilot):
+                raise FloatingPointError("Pilot sample variance overflowed")
 
-    # If there was no pilot run, estimate c from the main sample.
+            if var_z_pilot > 0.0:
+                cov_pilot = float(
+                    np.cov(y_pilot, z_pilot, ddof=1)[0, 1]
+                )
+                c = cov_pilot / var_z_pilot
+            else:
+                c = 0.0
+
+        if not np.isfinite(c):
+            raise FloatingPointError(
+                "Pilot sample produced a non-finite control coefficient"
+            )
+
+    x = _as_sample_vector(
+        sampler(samples, rng),
+        samples,
+        "sampler",
+    )
+    y = _as_sample_vector(
+        function(x),
+        samples,
+        "function",
+    )
+    z = _as_sample_vector(
+        control(x),
+        samples,
+        "control",
+    )
+
     if c is None:
-        cov_matrix = np.cov(y, z)
-        var_z = cov_matrix[1, 1]
-        c = cov_matrix[0, 1] / var_z if var_z > 0 else 0.0
+        with np.errstate(over="ignore", invalid="ignore"):
+            var_z = float(np.var(z, ddof=1))
 
-    adjusted_values = y - c * (z - control_mean)
+            if np.isinf(var_z):
+                raise FloatingPointError("Main sample variance overflowed")
+
+            if var_z > 0.0:
+                covariance = float(np.cov(y, z, ddof=1)[0, 1])
+                c = covariance / var_z
+            else:
+                c = 0.0
+
+        if not np.isfinite(c):
+            raise FloatingPointError(
+                "Main sample produced a non-finite control coefficient"
+            )
+
+    with np.errstate(over="ignore", invalid="ignore"):
+        adjusted_values = y - c * (z - control_mean)
+
+    if not np.all(np.isfinite(adjusted_values)):
+        raise FloatingPointError(
+            "Control variate adjustment produced non-finite values"
+        )
 
     return _summarise(adjusted_values, confidence)
-
 
 def estimate_importance_sampling(
     function: Callable[[np.ndarray], np.ndarray],
@@ -171,31 +254,91 @@ def estimate_importance_sampling(
 
     Samples are drawn from the proposal distribution and weighted by
     target_pdf(x) / proposal_pdf(x).
+
+    Both PDFs must be non-negative, finite, and represent densities with
+    respect to the same measure. The proposal must cover the support of
+    the target distribution.
+
+    The support condition is checked at the sampled points. This cannot
+    prove that the proposal covers the entire target support.
+
+    Raises:
+        ValueError: If densities are invalid or the proposal density is zero
+            at a sampled point where the target density is positive.
+        FloatingPointError: If importance weights or weighted observations
+            overflow or become non-finite.
     """
     _validate_samples(samples)
     _validate_confidence(confidence)
 
+    if not callable(function):
+        raise TypeError("function must be callable")
+    if not callable(target_pdf):
+        raise TypeError("target_pdf must be callable")
+    if not callable(proposal_pdf):
+        raise TypeError("proposal_pdf must be callable")
+    if not callable(sampler):
+        raise TypeError("sampler must be callable")
+
     rng = np.random.default_rng(seed)
-    x = _as_sample_vector(sampler(samples, rng), samples, "sampler")
 
-    target_vals = _as_sample_vector(target_pdf(x), samples, "target_pdf")
-    proposal_vals = _as_sample_vector(proposal_pdf(x), samples, "proposal_pdf")
+    x = _as_sample_vector(
+        sampler(samples, rng),
+        samples,
+        "sampler",
+    )
 
-    if np.any(target_vals < 0) or np.any(proposal_vals < 0):
-        raise ValueError("PDFs must be non-negative")
+    target_vals = _as_sample_vector(
+        target_pdf(x),
+        samples,
+        "target_pdf",
+    )
+    proposal_vals = _as_sample_vector(
+        proposal_pdf(x),
+        samples,
+        "proposal_pdf",
+    )
 
-    # A target-positive region with zero proposal density cannot be sampled.
-    if np.any((proposal_vals == 0) & (target_vals > 0)):
+    if np.any(target_vals < 0.0):
+        raise ValueError("target_pdf must be non-negative")
+
+    if np.any(proposal_vals < 0.0):
+        raise ValueError("proposal_pdf must be non-negative")
+
+    if np.any((proposal_vals == 0.0) & (target_vals > 0.0)):
         raise ValueError(
             "Proposal density is zero where target density is positive. "
-            "Use a proposal with heavier tails."
+            "Use a proposal that covers the target support."
         )
 
-    # Avoid division by zero where both densities are zero.
     weights = np.zeros(samples, dtype=float)
-    np.divide(target_vals, proposal_vals, out=weights, where=proposal_vals > 0)
 
-    function_values = _as_sample_vector(function(x), samples, "function")
-    weighted_values = function_values * weights
+    with np.errstate(over="ignore", divide="ignore", invalid="ignore"):
+        np.divide(
+            target_vals,
+            proposal_vals,
+            out=weights,
+            where=proposal_vals > 0.0,
+        )
+
+    if not np.all(np.isfinite(weights)):
+        raise FloatingPointError(
+            "Importance weights overflowed or became non-finite"
+        )
+
+    function_values = _as_sample_vector(
+        function(x),
+        samples,
+        "function",
+    )
+
+    with np.errstate(over="ignore", invalid="ignore"):
+        weighted_values = function_values * weights
+
+    if not np.all(np.isfinite(weighted_values)):
+        raise FloatingPointError(
+            "Weighted observations overflowed or became non-finite"
+        )
 
     return _summarise(weighted_values, confidence)
+
