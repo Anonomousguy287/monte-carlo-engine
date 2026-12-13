@@ -1,4 +1,11 @@
-"""Optimisation modules"""
+
+"""
+Public API for the optimisation package.
+
+Exports shared optimisation foundations, gradient-based methods,
+derivative-free methods, constrained optimisation, stochastic
+optimisation, and diagnostic utilities.
+"""
 
 from .base import (
     Array,
@@ -58,6 +65,7 @@ from .diagnostics import (
 
 from .gradient_based import (
     numerical_gradient,
+    numerical_hessian,
     GradientDescent,
     StochasticGradientDescent,
     MiniBatchGradientDescent,
@@ -67,6 +75,12 @@ from .gradient_based import (
     RMSProp,
     Adam,
     AdamW,
+    BFGS,
+    LBFGS,
+    LBFGSOptimiser,
+    ConjugateGradient,
+    NewtonMethod,
+    CoordinateDescent,
 )
 
 from .stochastic import (
@@ -81,9 +95,12 @@ from .stochastic import (
     NoisyEvolutionaryOptimisation,
     compare_with_common_random_numbers,
     VarianceReducedGradient,
+    VarianceReducedStochasticGradientDescent,
     RobustOptimisation,
     OptimisationUnderUncertainty,
+    BayesianOptimisationOfSimulation,
 )
+
 
 __all__ = [
     # Base
@@ -111,7 +128,7 @@ __all__ = [
     "QuadraticProgramming",
     "ConvexOptimisation",
 
-    # Derivative Free
+    # Derivative-free
     "RandomSearch",
     "GridSearch",
     "NelderMead",
@@ -138,8 +155,9 @@ __all__ = [
     "check_numerical_stability",
     "compare_with_scipy",
 
-    # Gradient Based
+    # Gradient-based
     "numerical_gradient",
+    "numerical_hessian",
     "GradientDescent",
     "StochasticGradientDescent",
     "MiniBatchGradientDescent",
@@ -149,6 +167,12 @@ __all__ = [
     "RMSProp",
     "Adam",
     "AdamW",
+    "BFGS",
+    "LBFGS",
+    "LBFGSOptimiser",
+    "ConjugateGradient",
+    "NewtonMethod",
+    "CoordinateDescent",
 
     # Stochastic
     "StochasticObjective",
@@ -162,6 +186,8 @@ __all__ = [
     "NoisyEvolutionaryOptimisation",
     "compare_with_common_random_numbers",
     "VarianceReducedGradient",
+    "VarianceReducedStochasticGradientDescent",
     "RobustOptimisation",
     "OptimisationUnderUncertainty",
+    "BayesianOptimisationOfSimulation",
 ]
