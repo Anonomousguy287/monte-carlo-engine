@@ -132,6 +132,19 @@ def _check_observations(
         raise ValueError(f"{name} returned non-finite values (NaN or Inf)")
     return values
 
+def _check_samples(values: np.ndarray, samples: int) -> np.ndarray:
+    """Validate samples returned by a sampler."""
+    values = _as_real_array(values, "sampler output")
+
+    if values.ndim == 0 or values.shape[0] != samples:
+        raise ValueError(
+            "sampler must return exactly one sample per requested observation"
+        )
+
+    if not np.all(np.isfinite(values)):
+        raise ValueError("sampler returned non-finite values (NaN or Inf)")
+
+    return values
 
 def _summarise(values: np.ndarray, confidence: float = 0.95) -> Estimate:
     """Summarise IID observations using s / sqrt(N) as standard error."""
@@ -164,8 +177,9 @@ def estimate_mean(
     samples = _validate_samples(samples)
     confidence = _validate_confidence(confidence)
     rng = np.random.default_rng(seed)
+    sampled_values = _check_samples(sampler(samples, rng), samples)
     observations = _check_observations(
-        function(sampler(samples, rng)), samples, "function"
+        function(sampled_values), samples, "function"
     )
     return _summarise(observations, confidence)
 
@@ -187,8 +201,9 @@ def estimate_variance(
     samples = _validate_samples(samples)
     confidence = _validate_confidence(confidence)
     rng = np.random.default_rng(seed)
+    sampled_values = _check_samples(sampler(samples, rng), samples)
     observations = _check_observations(
-        function(sampler(samples, rng)), samples, "function"
+        function(sampled_values), samples, "function"
     )
 
     variance = float(np.var(observations, ddof=1))
@@ -216,7 +231,8 @@ def estimate_probability(
     confidence = _validate_confidence(confidence)
     rng = np.random.default_rng(seed)
 
-    raw_event = event(sampler(samples, rng))
+    sampled_values = _check_samples(sampler(samples, rng), samples)
+    raw_event = event(sampled_values)
     event_values = np.asarray(raw_event)
 
     if event_values.shape != (samples,):
