@@ -1,9 +1,12 @@
-
 """
 Monte Carlo simulation and optimisation package.
 """
 
-# Simulation
+# Package version
+__version__ = "0.1.0"
+
+
+# Simulation API
 
 from .simulation import (
     # Core
@@ -12,6 +15,7 @@ from .simulation import (
     iter_batches,
 
     # Estimators
+    Sampler,
     Estimate,
     estimate_mean,
     estimate_variance,
@@ -40,11 +44,16 @@ from .simulation import (
     GaussianKDE,
 
     # Sampling
+    RNG,
     box_muller,
     normal,
     uniform,
     exponential,
     inverse_transform,
+    rejection_sampling,
+    metropolis_hastings,
+    gibbs_sampling,
+    multivariate_normal,
 
     # Variance Reduction
     estimate_antithetic_uniform,
@@ -57,6 +66,10 @@ from .simulation import (
     running_standard_error,
     confidence_interval_evolution,
     check_running_mean_stability,
+    convergence_rate as simulation_convergence_rate,
+    error_vs_sample_size,
+    compare_variance_reduction,
+    check_repeatability,
     gelman_rubin,
 
     # Random Walks
@@ -64,15 +77,20 @@ from .simulation import (
     discrete_random_walk,
     brownian_motion,
     geometric_brownian_motion,
+    euler_maruyama,
+    diffusion_process,
+    particle_transport,
 
     # Parallel
+    spawn_generators,
+    batch_simulation,
     parallel_estimate_mean,
 )
 
 
-# Optimisation
+# Optimisation API
 
-from .optimisation import(
+from .optimisation import (
     # Base
     Array,
     ObjectiveFunction,
@@ -80,7 +98,7 @@ from .optimisation import(
     OptimisationConfig,
     ConvergenceCriteria,
     OptimisationResult,
-    Optimiser, 
+    Optimiser,
 
     # Constrained
     ConstraintFunction,
@@ -98,7 +116,7 @@ from .optimisation import(
     QuadraticProgramming,
     ConvexOptimisation,
 
-    # Derivative Free
+    # Derivative-free
     RandomSearch,
     GridSearch,
     NelderMead,
@@ -125,8 +143,9 @@ from .optimisation import(
     check_numerical_stability,
     compare_with_scipy,
 
-    # Gradient_Based
+    # Gradient-based
     numerical_gradient,
+    numerical_hessian,
     GradientDescent,
     StochasticGradientDescent,
     MiniBatchGradientDescent,
@@ -136,6 +155,12 @@ from .optimisation import(
     RMSProp,
     Adam,
     AdamW,
+    BFGS,
+    LBFGS,
+    LBFGSOptimiser,
+    ConjugateGradient,
+    NewtonMethod,
+    CoordinateDescent,
 
     # Stochastic
     StochasticObjective,
@@ -149,31 +174,25 @@ from .optimisation import(
     NoisyEvolutionaryOptimisation,
     compare_with_common_random_numbers,
     VarianceReducedGradient,
+    VarianceReducedStochasticGradientDescent,
     RobustOptimisation,
     OptimisationUnderUncertainty,
+    BayesianOptimisationOfSimulation,
 )
-
-
-
-
-# Package version
-
-__version__ = "0.1.0"
 
 
 # Public API
 
 __all__ = [
-    # =========================================================================
-    # Simulation API
-    # =========================================================================
+    "__version__",
 
-    # Core
+    # Simulation: Core
     "SimulationConfig",
     "SimulationContext",
     "iter_batches",
 
-    # Estimators
+    # Simulation: Estimators
+    "Sampler",
     "Estimate",
     "estimate_mean",
     "estimate_variance",
@@ -182,7 +201,7 @@ __all__ = [
     "integrate_box",
     "SequentialMean",
 
-    # Distributions
+    # Simulation: Distributions
     "Distribution",
     "ContinuousDistribution",
     "DiscreteDistribution",
@@ -201,40 +220,50 @@ __all__ = [
     "Empirical",
     "GaussianKDE",
 
-    # Sampling
+    # Simulation: Sampling
+    "RNG",
     "box_muller",
     "normal",
     "uniform",
     "exponential",
     "inverse_transform",
+    "rejection_sampling",
+    "metropolis_hastings",
+    "gibbs_sampling",
+    "multivariate_normal",
 
-    # Variance Reduction
+    # Simulation: Variance Reduction
     "estimate_antithetic_uniform",
     "estimate_control_variates",
     "estimate_importance_sampling",
 
-    # Convergence
+    # Simulation: Convergence
     "running_mean",
     "running_variance",
     "running_standard_error",
     "confidence_interval_evolution",
     "check_running_mean_stability",
+    "simulation_convergence_rate",
+    "error_vs_sample_size",
+    "compare_variance_reduction",
+    "check_repeatability",
     "gelman_rubin",
 
-    # Random Walks
+    # Simulation: Random Walks
     "time_grid",
     "discrete_random_walk",
     "brownian_motion",
     "geometric_brownian_motion",
+    "euler_maruyama",
+    "diffusion_process",
+    "particle_transport",
 
-    # Parallel
+    # Simulation: Parallel
+    "spawn_generators",
+    "batch_simulation",
     "parallel_estimate_mean",
 
-    # =========================================================================
-    # Optimisation API
-    # =========================================================================
-
-    # Base
+    # Optimisation: Base
     "Array",
     "ObjectiveFunction",
     "evaluate_objective",
@@ -243,7 +272,7 @@ __all__ = [
     "OptimisationResult",
     "Optimiser",
 
-    # Constrained
+    # Optimisation: Constrained
     "ConstraintFunction",
     "ProjectionFunction",
     "PenaltyMethod",
@@ -259,7 +288,7 @@ __all__ = [
     "QuadraticProgramming",
     "ConvexOptimisation",
 
-    # Derivative Free
+    # Optimisation: Derivative-free
     "RandomSearch",
     "GridSearch",
     "NelderMead",
@@ -274,7 +303,7 @@ __all__ = [
     "BayesianOptimisation",
     "CMAES",
 
-    # Diagnostics
+    # Optimisation: Diagnostics
     "check_gradient",
     "convergence_rate",
     "compare_convergence",
@@ -286,8 +315,9 @@ __all__ = [
     "check_numerical_stability",
     "compare_with_scipy",
 
-    # Gradient Based
+    # Optimisation: Gradient-based
     "numerical_gradient",
+    "numerical_hessian",
     "GradientDescent",
     "StochasticGradientDescent",
     "MiniBatchGradientDescent",
@@ -297,8 +327,14 @@ __all__ = [
     "RMSProp",
     "Adam",
     "AdamW",
+    "BFGS",
+    "LBFGS",
+    "LBFGSOptimiser",
+    "ConjugateGradient",
+    "NewtonMethod",
+    "CoordinateDescent",
 
-    # Stochastic
+    # Optimisation: Stochastic
     "StochasticObjective",
     "GradientFunction",
     "StochasticApproximation",
@@ -310,7 +346,8 @@ __all__ = [
     "NoisyEvolutionaryOptimisation",
     "compare_with_common_random_numbers",
     "VarianceReducedGradient",
+    "VarianceReducedStochasticGradientDescent",
     "RobustOptimisation",
     "OptimisationUnderUncertainty",
-    
+    "BayesianOptimisationOfSimulation",
 ]
