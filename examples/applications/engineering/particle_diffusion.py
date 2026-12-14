@@ -21,22 +21,25 @@ import argparse
 import math
 from typing import List, Sequence
 
-from montecarlo import _core
+from montecarlo._cpp import _core
 
-from applications.common import (
+from examples.applications.common import (
     banner, check, norm_cdf, path_values, scalar, sde_callback, stream_seed,
     summarise, table, timed,
 )
 
 
-def transport_options(x0: float, drift: float, diffusion: float, dt: float):
+def transport_options(x0, drift, diffusion, dt):
     o = _core.ParticleTransportOptions()
-    o.initial_position, o.drift, o.diffusion, o.time_step = x0, drift, diffusion, dt
+    o.initial_position = [x0]
+    o.drift = [drift]
+    o.diffusion = diffusion
+    o.time_step = dt
     return o
 
 
 def positions(path) -> List[float]:
-    return path_values(path)
+    return [float(position[0]) for position in path_values(path)]
 
 
 def ensemble(n, steps, seed, x0, drift, diffusion, dt) -> List[List[float]]:

@@ -21,9 +21,9 @@ import argparse
 import math
 from typing import Callable, List, Sequence
 
-from montecarlo import _core
+from montecarlo._cpp import _core
 
-from applications.common import (
+from examples.applications.common import (
     Z95, banner, check, scalar, stream_seed, summarise, table,
 )
 

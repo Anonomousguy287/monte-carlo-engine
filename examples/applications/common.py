@@ -22,7 +22,7 @@ import time
 from dataclasses import dataclass
 from typing import Any, Callable, List, Sequence, Tuple
 
-from montecarlo import _core
+from montecarlo._cpp import _core
 
 Z95 = 1.959963984540054
 CALLBACK_ORDER = "tx"
@@ -30,9 +30,7 @@ CALLBACK_ORDER = "tx"
 _STD_NORMAL = statistics.NormalDist()
 
 
-# --------------------------------------------------------------------------
 # Type smoothing
-# --------------------------------------------------------------------------
 
 def scalar(x: Any) -> float:
     """Coerce a float-or-estimate-object returned by the engine to a float."""
@@ -63,9 +61,7 @@ def bounds(interval: Any) -> Tuple[float, float]:
     return float(lo), float(hi)
 
 
-# --------------------------------------------------------------------------
 # Normal helpers
-# --------------------------------------------------------------------------
 
 def norm_cdf(x: float) -> float:
     return float(_core.normal_cdf(x, 0.0, 1.0))
@@ -79,9 +75,7 @@ def norm_ppf(p: float) -> float:
     return _STD_NORMAL.inv_cdf(p)
 
 
-# --------------------------------------------------------------------------
 # Seeds and draws
-# --------------------------------------------------------------------------
 
 def stream_seed(master: int, stream: int) -> int:
     """Independent, reproducible seed for stream number ``stream``."""
@@ -102,9 +96,7 @@ def uniform_draws(n: int, seed: int, lower: float = 0.0,
     return list(_core.uniform_samples(n, lower, upper, seed))
 
 
-# --------------------------------------------------------------------------
 # Estimates
-# --------------------------------------------------------------------------
 
 @dataclass(frozen=True)
 class Summary:
@@ -140,9 +132,7 @@ def timed(fn: Callable[..., Any], *args: Any, **kwargs: Any):
     return result, time.perf_counter() - start
 
 
-# --------------------------------------------------------------------------
 # SDE callback adapter
-# --------------------------------------------------------------------------
 
 def sde_callback(fn_tx: Callable[[float, float], float],
                  order: str | None = None) -> Callable[..., float]:
@@ -157,9 +147,7 @@ def sde_callback(fn_tx: Callable[[float, float], float],
     raise ValueError(f"unknown callback order {order!r}")
 
 
-# --------------------------------------------------------------------------
 # Output
-# --------------------------------------------------------------------------
 
 def banner(title: str) -> None:
     print()

@@ -20,9 +20,9 @@ import argparse
 import math
 from typing import List, Sequence
 
-from montecarlo import _core
+from montecarlo._cpp import _core
 
-from montecarlo.applications.common import (
+from examples.applications.common import (
     banner, check, norm_cdf, norm_ppf, path_values, scalar, sde_callback,
     stream_seed, summarise, table, timed,
 )
@@ -48,10 +48,8 @@ def log_returns(path: Sequence[float]) -> List[float]:
     return [math.log(b / a) for a, b in zip(path[:-1], path[1:])]
 
 
-# --------------------------------------------------------------------------
 # Hitting probability for GBM (reflection principle), used as a reference.
 # P(max_{u<=T} S_u >= B) for B > S0.
-# --------------------------------------------------------------------------
 
 def gbm_hit_probability(s0, b, mu, sigma, t) -> float:
     nu = mu - 0.5 * sigma ** 2

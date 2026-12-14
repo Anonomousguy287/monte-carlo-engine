@@ -20,9 +20,9 @@ import argparse
 import math
 from typing import List
 
-from montecarlo import _core
+from montecarlo._cpp import _core
 
-from montecarlo.applications.common import (
+from examples.applications.common import (
     Z95, banner, check, norm_cdf, norm_pdf, norm_ppf, normal_draws,
     scalar, stream_seed, summarise, table, timed,
 )
