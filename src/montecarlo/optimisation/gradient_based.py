@@ -27,9 +27,7 @@ from .base import (
 )
 
 
-# ============================================================
 # Validation and numerical utilities
-# ============================================================
 
 
 def _validate_point(x: Array, name: str = "x0") -> Array:
@@ -75,7 +73,7 @@ def _validate_real(
     minimum_inclusive: bool = True,
     maximum_inclusive: bool = True,
 ) -> float:
-    if isinstance(value, (bool, np.bool_)):
+    if isinstance(value, (bool, np.bool_)) or np.iscomplexobj(value):
         raise ValueError(f"{name} must be a real number.")
 
     try:
@@ -111,21 +109,7 @@ def _validate_unit_interval(value: float, name: str) -> float:
 
 def _evaluate(objective: ObjectiveFunction, x: Array) -> float:
     """Evaluate an objective and enforce a finite real scalar result."""
-    value = evaluate_objective(objective, x)
-    raw = np.asarray(value)
-
-    if raw.ndim != 0 or np.iscomplexobj(raw):
-        raise ValueError("Objective must return a real scalar.")
-
-    try:
-        result = float(raw)
-    except (TypeError, ValueError, OverflowError) as exc:
-        raise ValueError("Objective must return a real scalar.") from exc
-
-    if not np.isfinite(result):
-        raise ValueError("Objective returned a non-finite value.")
-
-    return result
+    return evaluate_objective(objective, x)
 
 
 def _validate_gradient(gradient: Array, shape: tuple[int, ...]) -> Array:
@@ -289,9 +273,7 @@ def _backtracking(
     return 0.0
 
 
-# ============================================================
 # Standard gradient descent
-# ============================================================
 
 
 class GradientDescent(Optimiser):
@@ -326,9 +308,7 @@ class GradientDescent(Optimiser):
         )
 
 
-# ============================================================
 # Stochastic and mini-batch gradient descent
-# ============================================================
 
 
 class StochasticGradientDescent(Optimiser):
@@ -450,9 +430,7 @@ class MiniBatchGradientDescent(Optimiser):
         )
 
 
-# ============================================================
 # Momentum methods
-# ============================================================
 
 
 class Momentum(GradientDescent):
@@ -503,6 +481,8 @@ class NesterovAcceleratedGradient(Momentum):
         history = []
 
         for iteration in range(self.config.max_iterations):
+            history.append(self.evaluate(x))
+
             # Velocity stores accumulated gradients, so the learning
             # rate must be included when calculating the lookahead point.
             lookahead = (
@@ -521,7 +501,6 @@ class NesterovAcceleratedGradient(Momentum):
 
             velocity = self.momentum * velocity + gradient
             x -= self.config.learning_rate * velocity
-            history.append(self.evaluate(x))
 
         return _make_result(
             x, self.objective, self.config.max_iterations, False,
@@ -529,9 +508,7 @@ class NesterovAcceleratedGradient(Momentum):
         )
 
 
-# ============================================================
 # Adaptive gradient methods
-# ============================================================
 
 
 class Adagrad(GradientDescent):
@@ -686,8 +663,9 @@ class Adam(GradientDescent):
             )
 
             # Decoupled weight decay, as used by AdamW.
-            x -= self.config.learning_rate * adaptive_update
-            x -= self.config.learning_rate * weight_decay * x
+            x -= self.config.learning_rate * (
+                adaptive_update + weight_decay * x
+            )
 
         return _make_result(
             x, self.objective, self.config.max_iterations, False,
@@ -727,9 +705,7 @@ class AdamW(Adam):
         return self._minimise_adam(x0, self.weight_decay)
 
 
-# ============================================================
 # BFGS and L-BFGS
-# ============================================================
 
 
 class BFGS(GradientDescent):
@@ -932,9 +908,7 @@ class LBFGS(GradientDescent):
 LBFGSOptimiser = LBFGS
 
 
-# ============================================================
 # Nonlinear conjugate gradient
-# ============================================================
 
 
 class ConjugateGradient(GradientDescent):
@@ -998,9 +972,7 @@ class ConjugateGradient(GradientDescent):
         )
 
 
-# ============================================================
 # Newton's method
-# ============================================================
 
 
 class NewtonMethod(GradientDescent):
@@ -1094,9 +1066,7 @@ class NewtonMethod(GradientDescent):
         )
 
 
-# ============================================================
 # Coordinate descent
-# ============================================================
 
 
 class CoordinateDescent(GradientDescent):
@@ -1144,4 +1114,3 @@ class CoordinateDescent(GradientDescent):
             x, self.objective, self.config.max_iterations, False,
             "Maximum iterations reached.", history,
         )
-
