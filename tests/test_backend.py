@@ -86,3 +86,39 @@ def test_cpp_request_fails_when_function_missing(monkeypatch):
             "estimate_mean",
             backend="cpp",
         )
+
+def test_cpp_request_fails_when_extension_unavailable(monkeypatch):
+    monkeypatch.setattr(_backend, "CPP_AVAILABLE", False)
+    monkeypatch.setattr(_backend, "_cpp_core", None)
+
+    with pytest.raises(RuntimeError, match="C\\+\\+ backend is unavailable"):
+        _backend.select_backend(
+            "estimate_mean",
+            backend="cpp",
+            python_function=lambda values: 4.0,
+        )
+
+
+def test_python_request_fails_without_python_implementation():
+    with pytest.raises(NotImplementedError, match="No Python implementation"):
+        _backend.select_backend(
+            "estimate_mean",
+            backend="python",
+        )
+
+
+def test_auto_uses_python_when_extension_unavailable(monkeypatch):
+    monkeypatch.setattr(_backend, "CPP_AVAILABLE", False)
+    monkeypatch.setattr(_backend, "_cpp_core", None)
+
+    def python_function(values):
+        return sum(values) / len(values)
+
+    function, selected = _backend.select_backend(
+        "estimate_mean",
+        backend="auto",
+        python_function=python_function,
+    )
+
+    assert selected == "python"
+    assert function([2.0, 4.0, 6.0]) == 4.0
