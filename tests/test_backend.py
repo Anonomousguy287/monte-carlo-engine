@@ -221,3 +221,24 @@ def test_dispatch_cpp_uses_native_implementation(monkeypatch):
     )
 
     assert result == 10
+
+@pytest.mark.parametrize("function_name", ["", None, 123])
+def test_cpp_function_rejects_invalid_function_names(function_name):
+    with pytest.raises(ValueError, match="function_name"):
+        _backend.cpp_function(function_name)
+
+
+@pytest.mark.parametrize("function_name", ["", None, 123])
+def test_select_backend_rejects_invalid_function_names(function_name):
+    with pytest.raises(ValueError, match="function_name"):
+        _backend.select_backend(function_name)
+
+
+@pytest.mark.parametrize("function_name", ["", None, 123])
+def test_dispatch_rejects_invalid_function_names(function_name):
+    with pytest.raises(ValueError, match="function_name"):
+        _backend.dispatch(
+            function_name,
+            python_call=lambda: "python",
+        )
+
