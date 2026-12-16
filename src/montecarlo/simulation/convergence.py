@@ -5,6 +5,8 @@ from collections.abc import Mapping, Sequence
 
 import numpy as np
 
+from .. import _backend
+
 
 def _as_1d_array(values: np.ndarray, name: str = "values") -> np.ndarray:
     """Convert input to a finite, one-dimensional float array."""
@@ -20,30 +22,39 @@ def _as_1d_array(values: np.ndarray, name: str = "values") -> np.ndarray:
 
 # General IID Monte Carlo diagnostics
 
-def running_mean(values: np.ndarray) -> np.ndarray:
+def running_mean(values: np.ndarray, backend: str = "auto") -> np.ndarray:
     """Calculate the cumulative mean of an array."""
+    _backend.validate_backend(backend)
     values = _as_1d_array(values)
 
     if len(values) == 0:
-        return np.array([], dtype=float)
+        return _backend.dispatch(
+            "running_mean_history",
+            backend=backend,
+            python_call=lambda: np.array([], dtype=float),
+            cpp_call=None,
+        )
 
-    return np.cumsum(values) / np.arange(1, len(values) + 1)
+    return _backend.dispatch(
+        "running_mean_history",
+        backend=backend,
+        python_call=lambda: np.cumsum(values) / np.arange(1, len(values) + 1),
+        cpp_call=lambda: np.asarray(_backend.cpp_function("running_mean_history")(values), dtype=float),
+    )
 
 
-def running_variance(values: np.ndarray) -> np.ndarray:
+def running_variance(values: np.ndarray, backend: str = "auto") -> np.ndarray:
     """
     Calculate the cumulative sample variance using Welford's algorithm.
 
     Uses Bessel's correction (ddof=1). The first variance is zero because
     a sample variance cannot be calculated from one observation.
     """
+    _backend.validate_backend(backend)
     values = _as_1d_array(values)
 
     n = len(values)
     variance = np.zeros(n, dtype=float)
-
-    if n < 2:
-        return variance
 
     mean = 0.0
     sum_squared_deviations = 0.0
@@ -59,17 +70,23 @@ def running_variance(values: np.ndarray) -> np.ndarray:
         if count > 1:
             variance[i] = sum_squared_deviations / (count - 1)
 
-    return variance
+    return _backend.dispatch(
+        "running_variance_history",
+        backend=backend,
+        python_call=lambda: variance,
+        cpp_call=(
+            (lambda: np.asarray(_backend.cpp_function("running_variance_history")(values), dtype=float))
+            if n >= 2 else None
+        ),
+    )
 
 
-def running_standard_error(values: np.ndarray) -> np.ndarray:
+def running_standard_error(values: np.ndarray, backend: str = "auto") -> np.ndarray:
     """Calculate the cumulative standard error of the mean."""
+    _backend.validate_backend(backend)
     values = _as_1d_array(values)
 
-    if len(values) == 0:
-        return np.array([], dtype=float)
-
-    variance = running_variance(values)
+    variance = running_variance(values, backend=backend)
     n = np.arange(1, len(values) + 1)
 
     return np.sqrt(variance / n)
@@ -78,6 +95,7 @@ def running_standard_error(values: np.ndarray) -> np.ndarray:
 def confidence_interval_evolution(
     values: np.ndarray,
     confidence: float = 0.95,
+    backend: str = "auto",
 ) -> tuple[np.ndarray, np.ndarray]:
     """
     Calculate evolving normal-approximation confidence interval bounds.
@@ -85,13 +103,14 @@ def confidence_interval_evolution(
     Returns:
         Tuple containing lower and upper confidence interval bounds.
     """
+    _backend.validate_backend(backend)
     values = _as_1d_array(values)
 
     if not 0 < confidence < 1:
         raise ValueError("confidence must be between 0 and 1")
 
-    means = running_mean(values)
-    standard_errors = running_standard_error(values)
+    means = running_mean(values, backend=backend)
+    standard_errors = running_standard_error(values, backend=backend)
 
     if len(values) == 0:
         return means.copy(), means.copy()
@@ -152,6 +171,7 @@ def check_running_mean_stability(
 def convergence_rate(
     sample_sizes: np.ndarray,
     errors: np.ndarray,
+    backend: str = "auto",
 ) -> float:
     """
     Estimate the convergence rate from a log-log regression.
@@ -162,6 +182,7 @@ def convergence_rate(
 
     Returns the estimated positive convergence rate.
     """
+    _backend.validate_backend(backend)
     sample_sizes = _as_1d_array(sample_sizes, "sample_sizes")
     errors = _as_1d_array(errors, "errors")
 
@@ -177,19 +198,19 @@ def convergence_rate(
     if np.any(errors <= 0):
         raise ValueError("Errors must be positive")
 
-    slope, _ = np.polyfit(
-        np.log(sample_sizes),
-        np.log(errors),
-        deg=1,
-    )
-
-    return float(-slope)
+    return float(_backend.dispatch(
+        "estimate_convergence_rate",
+        backend=backend,
+        python_call=lambda: -np.polyfit(np.log(sample_sizes), np.log(errors), deg=1)[0],
+        cpp_call=lambda: _backend.cpp_function("estimate_convergence_rate")(sample_sizes, errors),
+    ))
 
 
 def error_vs_sample_size(
     values: np.ndarray,
     true_value: float,
     sample_sizes: np.ndarray | None = None,
+    backend: str = "auto",
 ) -> tuple[np.ndarray, np.ndarray]:
     """
     Calculate absolute estimation error at selected sample sizes.
@@ -197,6 +218,7 @@ def error_vs_sample_size(
     Returns:
         Tuple containing sample sizes and absolute errors.
     """
+    _backend.validate_backend(backend)
     values = _as_1d_array(values)
 
     if not np.isfinite(true_value):
@@ -224,10 +246,21 @@ def error_vs_sample_size(
     if np.any(np.diff(sample_sizes) <= 0):
         raise ValueError("Sample sizes must be strictly increasing")
 
-    means = running_mean(values)
+    means = running_mean(values, backend=backend)
     errors = np.abs(means[sample_sizes - 1] - true_value)
 
-    return sample_sizes, errors
+    def _native_points():
+        points = _backend.cpp_function("error_vs_sample_size")(sample_sizes, errors)
+        native_sizes = np.asarray([point.sample_size for point in points], dtype=int)
+        native_errors = np.asarray([point.error for point in points], dtype=float)
+        return native_sizes, native_errors
+
+    return _backend.dispatch(
+        "error_vs_sample_size",
+        backend=backend,
+        python_call=lambda: (sample_sizes, errors),
+        cpp_call=_native_points,
+    )
 
 
 # Variance reduction comparisons

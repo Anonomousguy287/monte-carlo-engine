@@ -7,6 +7,8 @@ from numbers import Integral
 
 import numpy as np
 
+from .. import _backend
+
 
 RNG = np.random.Generator
 Array = np.ndarray
@@ -94,14 +96,24 @@ def _scalar_density(function: Callable, value, name: str) -> float:
 def box_muller(
     size: int | tuple[int, ...],
     rng: RNG | None = None,
+    backend: str = "auto",
 ) -> Array:
-    """Generate standard-normal samples using the Box–Muller transform."""
-    rng = _get_rng(rng)
-    total_samples = _get_total_samples(size)
+    """Generate standard-normal samples with the Box–Muller transform."""
+    _backend.validate_backend(backend)
+    generator = _get_rng(rng)
+    total = _get_total_samples(size)
+    return np.asarray(_backend.dispatch(
+        "normal_samples",
+        backend=backend,
+        python_call=lambda: _box_muller_values(total, generator).reshape(size),
+        cpp_call=lambda: np.asarray(_backend.cpp_function("normal_samples")(
+            total, 0.0, 1.0,
+            int(generator.integers(0, np.iinfo(np.uint64).max, dtype=np.uint64)),
+        ), dtype=float).reshape(size),
+    ), dtype=float)
 
-    if total_samples == 0:
-        return np.empty(size, dtype=float)
 
+def _box_muller_values(total_samples: int, rng: RNG) -> Array:
     pairs = (total_samples + 1) // 2
     u1 = rng.random(pairs)
     u2 = rng.random(pairs)
@@ -115,15 +127,16 @@ def box_muller(
     values[0::2] = radius * np.cos(angle)
     values[1::2] = radius * np.sin(angle)
 
-    return values[:total_samples].reshape(size)
+    return values[:total_samples]
 
 
 def normal(
     size: int | tuple[int, ...],
     rng: RNG | None = None,
+    backend: str = "auto",
 ) -> Array:
-    """Generate standard normal samples using Box–Muller."""
-    return box_muller(size, rng=rng)
+    """Generate standard-normal samples using Box–Muller."""
+    return box_muller(size, rng=rng, backend=backend)
 
 
 def uniform(
@@ -131,8 +144,10 @@ def uniform(
     high: float = 1.0,
     size: int | tuple[int, ...] | None = None,
     rng: RNG | None = None,
+    backend: str = "auto",
 ) -> Array:
     """Generate uniform samples over [low, high)."""
+    _backend.validate_backend(backend)
     if isinstance(low, (bool, np.bool_)) or isinstance(high, (bool, np.bool_)):
         raise TypeError("low and high must be real numbers")
 
@@ -149,8 +164,22 @@ def uniform(
         raise ValueError("low must be strictly less than high")
 
     if size is not None:
-        _get_total_samples(size)
+        total = _get_total_samples(size)
+        generator = _get_rng(rng)
+        result = _backend.dispatch(
+            "uniform_samples",
+            backend=backend,
+            python_call=lambda: generator.uniform(low, high, size=size),
+            cpp_call=lambda: np.asarray(_backend.cpp_function("uniform_samples")(
+                total, low, high,
+                int(generator.integers(0, np.iinfo(np.uint64).max, dtype=np.uint64)),
+            ), dtype=float).reshape(size),
+        )
+        return np.asarray(result, dtype=float)
 
+    if backend == "cpp":
+        return _backend.dispatch("uniform_samples", backend=backend,
+            python_call=lambda: _get_rng(rng).uniform(low, high, size=size))
     return _get_rng(rng).uniform(low, high, size=size)
 
 
@@ -158,8 +187,10 @@ def exponential(
     scale: float = 1.0,
     size: int | tuple[int, ...] | None = None,
     rng: RNG | None = None,
+    backend: str = "auto",
 ) -> Array:
     """Generate exponential samples using inverse transform sampling."""
+    _backend.validate_backend(backend)
     if isinstance(scale, (bool, np.bool_)) or not np.isscalar(scale):
         raise TypeError("scale must be a real number")
 
@@ -171,12 +202,23 @@ def exponential(
     if not np.isfinite(scale) or scale <= 0:
         raise ValueError("scale must be finite and strictly positive")
 
-    if size is not None:
-        _get_total_samples(size)
+    generator = _get_rng(rng)
+    if size is None:
+        if backend == "cpp":
+            raise NotImplementedError("'exponential_samples' requires a sized output for the C++ adapter.")
+        u = generator.random(size=None)
+        return -scale * np.log1p(-u)
 
-    u = _get_rng(rng).random(size=size)
-
-    return -scale * np.log1p(-u)
+    total = _get_total_samples(size)
+    return np.asarray(_backend.dispatch(
+        "exponential_samples",
+        backend=backend,
+        python_call=lambda: -scale * np.log1p(-generator.random(size=size)),
+        cpp_call=lambda: np.asarray(_backend.cpp_function("exponential_samples")(
+            total, 1.0 / scale,
+            int(generator.integers(0, np.iinfo(np.uint64).max, dtype=np.uint64)),
+        ), dtype=float).reshape(size),
+    ), dtype=float)
 
 
 def inverse_transform(

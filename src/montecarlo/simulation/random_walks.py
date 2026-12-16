@@ -5,6 +5,7 @@ from collections.abc import Callable
 
 import numpy as np
 
+from .. import _backend
 from .core import _validate_integer
 
 
@@ -53,8 +54,10 @@ def discrete_random_walk(
     down_step: float = -1.0,
     rng: np.random.Generator | None = None,
     initial_position: float = 0.0,
+    backend: str = "auto",
 ) -> np.ndarray:
     """Generate a one-dimensional discrete random walk."""
+    _backend.validate_backend(backend)
     _validate_integer(steps, "steps", minimum=0)
 
     prob_up = _validate_finite(prob_up, "prob_up")
@@ -69,21 +72,38 @@ def discrete_random_walk(
 
     rng = _get_rng(rng)
 
-    if steps == 0:
-        return np.array([initial_position])
+    def python_path():
+        if steps == 0:
+            return np.array([initial_position])
+        moves_up = rng.random(steps) < prob_up
+        increments = np.where(moves_up, up_step, down_step)
+        with np.errstate(over="ignore", invalid="ignore"):
+            path = initial_position + np.insert(np.cumsum(increments), 0, 0.0)
+        if not np.all(np.isfinite(path)):
+            raise FloatingPointError("Random walk produced non-finite values")
+        return path
 
-    moves_up = rng.random(steps) < prob_up
-    increments = np.where(moves_up, up_step, down_step)
+    # The native options describe a symmetric +/- step, so asymmetric steps
+    # deliberately stay on the Python implementation.
+    cpp_adapter = None
+    if steps > 0 and up_step > 0 and down_step == -up_step:
+        def cpp_adapter():
+            options = _backend._cpp_core.RandomWalkOptions()
+            options.initial_position = initial_position
+            options.step_size = up_step
+            options.probability_up = prob_up
+            seed = int(rng.integers(0, np.iinfo(np.uint64).max, dtype=np.uint64))
+            return np.asarray(
+                _backend.cpp_function("simulate_random_walk_1d")(steps, seed, options),
+                dtype=float,
+            )
 
-    with np.errstate(over="ignore", invalid="ignore"):
-        path = initial_position + np.insert(
-            np.cumsum(increments), 0, 0.0
-        )
-
-    if not np.all(np.isfinite(path)):
-        raise FloatingPointError("Random walk produced non-finite values")
-
-    return path
+    return _backend.dispatch(
+        "simulate_random_walk_1d",
+        backend=backend,
+        python_call=python_path,
+        cpp_call=cpp_adapter,
+    )
 
 
 def brownian_motion(
@@ -91,8 +111,10 @@ def brownian_motion(
     dt: float = 1.0,
     rng: np.random.Generator | None = None,
     initial_position: float = 0.0,
+    backend: str = "auto",
 ) -> np.ndarray:
     """Generate a standard Brownian motion path."""
+    _backend.validate_backend(backend)
     _validate_integer(steps, "steps", minimum=0)
     dt = _validate_finite(dt, "dt")
     initial_position = _validate_finite(
@@ -104,20 +126,31 @@ def brownian_motion(
 
     rng = _get_rng(rng)
 
-    if steps == 0:
-        return np.array([initial_position])
+    def python_path():
+        if steps == 0:
+            return np.array([initial_position])
+        increments = np.sqrt(dt) * rng.normal(size=steps)
+        with np.errstate(over="ignore", invalid="ignore"):
+            path = initial_position + np.insert(np.cumsum(increments), 0, 0.0)
+        if not np.all(np.isfinite(path)):
+            raise FloatingPointError("Brownian motion produced non-finite values")
+        return path
 
-    increments = np.sqrt(dt) * rng.normal(size=steps)
+    def cpp_adapter():
+        options = _backend._cpp_core.BrownianOptions()
+        options.initial_value = initial_position
+        options.duration = steps * dt
+        options.volatility = 1.0
+        seed = int(rng.integers(0, np.iinfo(np.uint64).max, dtype=np.uint64))
+        result = _backend.cpp_function("simulate_brownian_motion")(steps, seed, options)
+        return np.asarray(result.values, dtype=float)
 
-    with np.errstate(over="ignore", invalid="ignore"):
-        path = initial_position + np.insert(
-            np.cumsum(increments), 0, 0.0
-        )
-
-    if not np.all(np.isfinite(path)):
-        raise FloatingPointError("Brownian motion produced non-finite values")
-
-    return path
+    return _backend.dispatch(
+        "simulate_brownian_motion",
+        backend=backend,
+        python_call=python_path,
+        cpp_call=cpp_adapter if steps > 0 else None,
+    )
 
 
 def geometric_brownian_motion(
@@ -127,8 +160,10 @@ def geometric_brownian_motion(
     steps: int,
     time_horizon: float = 1.0,
     rng: np.random.Generator | None = None,
+    backend: str = "auto",
 ) -> np.ndarray:
     """Generate a Geometric Brownian Motion path."""
+    _backend.validate_backend(backend)
     _validate_integer(steps, "steps", minimum=0)
 
     s0 = _validate_finite(s0, "s0")
@@ -145,25 +180,40 @@ def geometric_brownian_motion(
 
     rng = _get_rng(rng)
 
-    if steps == 0:
-        return np.array([s0])
+    def python_path():
+        if steps == 0:
+            return np.array([s0])
+        dt = time_horizon / steps
+        drift = (mu - 0.5 * sigma**2) * dt
+        diffusion = sigma * np.sqrt(dt)
+        increments = drift + diffusion * rng.normal(size=steps)
+        with np.errstate(over="ignore", invalid="ignore"):
+            log_path = np.insert(np.cumsum(increments), 0, 0.0)
+            path = s0 * np.exp(log_path)
+        if not np.all(np.isfinite(path)):
+            raise FloatingPointError(
+                "Geometric Brownian motion produced non-finite values"
+            )
+        return path
 
-    dt = time_horizon / steps
-    drift = (mu - 0.5 * sigma**2) * dt
-    diffusion = sigma * np.sqrt(dt)
-
-    increments = drift + diffusion * rng.normal(size=steps)
-
-    with np.errstate(over="ignore", invalid="ignore"):
-        log_path = np.insert(np.cumsum(increments), 0, 0.0)
-        path = s0 * np.exp(log_path)
-
-    if not np.all(np.isfinite(path)):
-        raise FloatingPointError(
-            "Geometric Brownian motion produced non-finite values"
+    def cpp_adapter():
+        options = _backend._cpp_core.GeometricBrownianOptions()
+        options.initial_value = s0
+        options.drift = mu
+        options.volatility = sigma
+        options.duration = time_horizon
+        seed = int(rng.integers(0, np.iinfo(np.uint64).max, dtype=np.uint64))
+        result = _backend.cpp_function("simulate_geometric_brownian_motion")(
+            steps, seed, options
         )
+        return np.asarray(result.values, dtype=float)
 
-    return path
+    return _backend.dispatch(
+        "simulate_geometric_brownian_motion",
+        backend=backend,
+        python_call=python_path,
+        cpp_call=cpp_adapter if steps > 0 else None,
+    )
 
 
 def euler_maruyama(

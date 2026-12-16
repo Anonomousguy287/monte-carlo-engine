@@ -1,31 +1,48 @@
+"""Central selection and dispatch for the Python and pybind11 backends.
+
+Public simulation functions should call :func:`dispatch` after validating
+arguments.  A C++ adapter is supplied only when its argument and return
+semantics match the public Python API; otherwise ``auto`` safely falls back
+to Python and an explicit ``cpp`` request reports that no adapter exists.
+"""
 from __future__ import annotations
 
 from collections.abc import Callable
 from typing import Any
 
-
 try:
     from ._cpp import _core as _cpp_core
     CPP_AVAILABLE = True
     CPP_IMPORT_ERROR: Exception | None = None
-
-except (ImportError, OSError) as exc:
+except (ImportError, OSError) as exc:  # native extension is optional
     _cpp_core = None
     CPP_AVAILABLE = False
     CPP_IMPORT_ERROR = exc
 
 
+def validate_backend(backend: str) -> str:
+    """Validate and return a backend selection value."""
+    if backend not in {"auto", "python", "cpp"}:
+        raise ValueError("backend must be 'auto', 'python' or 'cpp'")
+    return backend
+
+
 def cpp_available() -> bool:
-    """Return whether the native C++ extension loaded successfully."""
-    return CPP_AVAILABLE
+    """Return whether the native extension loaded successfully."""
+    return bool(CPP_AVAILABLE and _cpp_core is not None)
 
 
 def available_backends() -> tuple[str, ...]:
-    """Return the backends currently available in this installation."""
-    if CPP_AVAILABLE:
-        return ("python", "cpp")
+    """Return installed backends."""
+    return ("python", "cpp") if cpp_available() else ("python",)
 
-    return ("python",)
+
+def cpp_function(function_name: str) -> Callable[..., Any] | None:
+    """Return a native function if it is exported by the loaded extension."""
+    if not cpp_available():
+        return None
+    function = getattr(_cpp_core, function_name, None)
+    return function if callable(function) else None
 
 
 def select_backend(
@@ -33,71 +50,55 @@ def select_backend(
     backend: str = "auto",
     python_function: Callable[..., Any] | None = None,
 ) -> tuple[Callable[..., Any], str]:
-    """
-    Select a Python or C++ implementation of a function.
-
-    Parameters
-    ----------
-    function_name:
-        Name of the corresponding function in the C++ extension.
-
-    backend:
-        "auto" prefers C++ when the function is available.
-        "cpp" requires a native C++ implementation.
-        "python" requires a Python implementation.
-
-    python_function:
-        Python implementation to use when the Python backend is selected.
-
-    Returns
-    -------
-    tuple
-        The selected callable and the name of the selected backend.
-    """
-    if backend not in {"auto", "python", "cpp"}:
-        raise ValueError(
-            "backend must be 'auto', 'python' or 'cpp'"
-        )
-
-    cpp_function = None
-
-    if CPP_AVAILABLE and _cpp_core is not None:
-        cpp_function = getattr(_cpp_core, function_name, None)
-
-        if not callable(cpp_function):
-            cpp_function = None
-
+    """Select a raw implementation by exported native function name."""
+    validate_backend(backend)
+    native = cpp_function(function_name)
     if backend == "cpp":
-        if not CPP_AVAILABLE:
+        if not cpp_available():
             raise RuntimeError(
-                "The C++ backend is unavailable. "
-                "Build and install the native extension first."
+                "The C++ backend is unavailable. Build and install the native extension first."
             ) from CPP_IMPORT_ERROR
-
-        if cpp_function is None:
-            raise NotImplementedError(
-                f"No C++ implementation is available for "
-                f"'{function_name}'."
-            )
-
-        return cpp_function, "cpp"
-
+        if native is None:
+            raise NotImplementedError(f"No C++ implementation is available for '{function_name}'.")
+        return native, "cpp"
     if backend == "python":
         if python_function is None:
-            raise NotImplementedError(
-                f"No Python implementation was supplied for "
-                f"'{function_name}'."
-            )
-
+            raise NotImplementedError(f"No Python implementation was supplied for '{function_name}'.")
         return python_function, "python"
-
-    if cpp_function is not None:
-        return cpp_function, "cpp"
-
+    if native is not None:
+        return native, "cpp"
     if python_function is not None:
         return python_function, "python"
+    raise NotImplementedError(f"No available implementation was found for '{function_name}'.")
 
-    raise NotImplementedError(
-        f"No available implementation was found for "
-        f"'{function_name}'."
-    )
+
+def dispatch(
+    function_name: str,
+    *,
+    backend: str = "auto",
+    python_call: Callable[[], Any],
+    cpp_call: Callable[[], Any] | None = None,
+) -> Any:
+    """Run a validated call using a compatible native adapter when present.
+
+    ``cpp_call`` is an adapter closure, not the raw pybind function.  This
+    keeps NumPy RNGs, shapes, dataclasses and Python callbacks at the public
+    API boundary instead of pretending their signatures are interchangeable.
+    """
+    validate_backend(backend)
+    if backend == "python":
+        return python_call()
+    native_exists = cpp_function(function_name) is not None
+    if backend == "cpp":
+        if not cpp_available():
+            raise RuntimeError(
+                "The C++ backend is unavailable. Build and install the native extension first."
+            ) from CPP_IMPORT_ERROR
+        if not native_exists or cpp_call is None:
+            raise NotImplementedError(
+                f"'{function_name}' has no compatible adapter for this Python API."
+            )
+        return cpp_call()
+    if native_exists and cpp_call is not None:
+        return cpp_call()
+    return python_call()

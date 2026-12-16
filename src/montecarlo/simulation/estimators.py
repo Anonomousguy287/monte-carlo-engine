@@ -14,6 +14,8 @@ from typing import Callable
 
 import numpy as np
 
+from .. import _backend
+
 
 Sampler = Callable[[int, np.random.Generator], np.ndarray]
 
@@ -146,7 +148,7 @@ def _check_samples(values: np.ndarray, samples: int) -> np.ndarray:
 
     return values
 
-def _summarise(values: np.ndarray, confidence: float = 0.95) -> Estimate:
+def _summarise(values: np.ndarray, confidence: float = 0.95, backend: str = "auto") -> Estimate:
     """Summarise IID observations using s / sqrt(N) as standard error."""
     values = _as_real_array(values, "Observations")
     confidence = _validate_confidence(confidence)
@@ -156,8 +158,19 @@ def _summarise(values: np.ndarray, confidence: float = 0.95) -> Estimate:
     if not np.all(np.isfinite(values)):
         raise ValueError("Observations must be finite.")
 
-    value = float(np.mean(values))
-    standard_error = float(np.std(values, ddof=1) / np.sqrt(values.size))
+    _backend.validate_backend(backend)
+    value, standard_error = _backend.dispatch(
+        "estimate_mean",
+        backend=backend,
+        python_call=lambda: (
+            float(np.mean(values)),
+            float(np.std(values, ddof=1) / np.sqrt(values.size)),
+        ),
+        cpp_call=lambda: (
+            float(_backend.cpp_function("estimate_mean")(values)),
+            float(_backend.cpp_function("estimate_standard_error")(values)),
+        ),
+    )
     return Estimate(
         value=value,
         standard_error=standard_error,
@@ -172,6 +185,7 @@ def estimate_mean(
     samples: int,
     seed: int | None = None,
     confidence: float = 0.95,
+    backend: str = "auto",
 ) -> Estimate:
     """Estimate E[function(X)] for samples drawn by ``sampler``."""
     samples = _validate_samples(samples)
@@ -181,7 +195,7 @@ def estimate_mean(
     observations = _check_observations(
         function(sampled_values), samples, "function"
     )
-    return _summarise(observations, confidence)
+    return _summarise(observations, confidence, backend=backend)
 
 
 def estimate_variance(
