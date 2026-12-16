@@ -1,4 +1,3 @@
-"""Variance reduction techniques for Monte Carlo estimation."""
 
 from statistics import NormalDist
 from typing import Callable
@@ -7,338 +6,483 @@ from numbers import Integral
 import numpy as np
 
 from .estimators import Estimate
+from .._backend import dispatch, validate_backend, cpp_function
 
 
-def _validate_samples(samples: int, name: str = "samples") -> None:
-    """Validate a Monte Carlo sample count."""
-    if isinstance(samples, bool) or not isinstance(samples, Integral) or samples < 2:
-        raise ValueError(f"{name} must be an integer of at least 2")
+def _validate_samples(samples, name="samples"):
+    if (
+        isinstance(samples, bool)
+        or not isinstance(samples, Integral)
+        or samples < 2
+    ):
+        raise ValueError(
+            f"{name} must be an integer greater than or equal to 2"
+        )
+    return int(samples)
 
 
-def _validate_confidence(confidence: float) -> None:
-    """Validate a two-sided confidence level."""
-    if not np.isscalar(confidence) or not np.isfinite(confidence) or not 0 < confidence < 1:
+def _validate_confidence(confidence):
+    if (
+        isinstance(confidence, bool)
+        or not np.isscalar(confidence)
+        or not np.isrealobj(confidence)
+        or not np.isfinite(confidence)
+        or not 0 < confidence < 1
+    ):
         raise ValueError("confidence must be between 0 and 1")
 
+    return float(confidence)
 
-def _as_sample_vector(values, samples: int, name: str) -> np.ndarray:
-    """Convert output to a finite real-valued sample vector."""
-    values = np.asarray(values)
 
-    if np.iscomplexobj(values):
-        raise ValueError(f"{name} must contain real values")
-
+def _as_sample_vector(values, samples, name):
     try:
-        values = np.asarray(values, dtype=float)
-    except (TypeError, ValueError) as exc:
-        raise TypeError(f"{name} must contain numeric values") from exc
+        array = np.asarray(values)
 
-    if values.shape != (samples,):
+        if (
+            not np.issubdtype(array.dtype, np.number)
+            or np.iscomplexobj(array)
+        ):
+            raise ValueError
+
+        array = np.asarray(array, dtype=float)
+
+    except (TypeError, ValueError, OverflowError):
         raise ValueError(
-            f"{name} must return a 1D array of shape ({samples},)"
+            f"{name} must contain real numeric values"
+        ) from None
+
+    if array.ndim != 1 or array.size != samples:
+        raise ValueError(
+            f"{name} must be a one-dimensional array of length {samples}"
         )
 
+    if not np.all(np.isfinite(array)):
+        raise ValueError(f"{name} contains non-finite values")
+
+    return array
+
+
+def _summarise(values, confidence):
+    confidence = _validate_confidence(confidence)
+
+    values = np.asarray(values, dtype=float)
+
+    if values.ndim != 1 or values.size < 2:
+        raise ValueError("at least two observations are required")
+
     if not np.all(np.isfinite(values)):
-        raise ValueError(f"{name} returned non-finite values")
+        raise ValueError("values must contain only finite values")
 
-    return values
+    count = values.size
+    mean = float(np.mean(values))
+    standard_error = float(
+        np.std(values, ddof=1) / np.sqrt(count)
+    )
+
+    z_score = NormalDist().inv_cdf(
+        (1.0 + confidence) / 2.0
+    )
+
+    interval = (
+        mean - z_score * standard_error,
+        mean + z_score * standard_error,
+    )
+
+    return Estimate(
+        mean,
+        standard_error,
+        interval,
+        count,
+    )
 
 
-def _summarise(values: np.ndarray, confidence: float) -> Estimate:
-    """Calculate the estimate, standard error, and normal confidence interval."""
-    values = np.asarray(values)
+def _python_optimal_beta(values, control_values):
+    control_variance = float(
+        np.var(control_values, ddof=1)
+    )
 
-    if np.iscomplexobj(values):
-        raise ValueError("Observations must contain real values")
+    if control_variance == 0.0:
+        return 0.0
 
-    try:
-        values = np.asarray(values, dtype=float)
-    except (TypeError, ValueError) as exc:
-        raise TypeError("Observations must be numeric") from exc
+    covariance = float(
+        np.cov(values, control_values, ddof=1)[0, 1]
+    )
 
-    _validate_confidence(confidence)
+    beta = covariance / control_variance
 
-    if values.ndim != 1:
-        raise ValueError("Observations must be a 1D array")
-    if not np.all(np.isfinite(values)):
-        raise ValueError("Observations contain non-finite values (NaN or Inf)")
+    if not np.isfinite(beta):
+        raise FloatingPointError(
+            "could not calculate a finite control-variate beta"
+        )
 
-    n = len(values)
-    if n < 2:
-        raise ValueError("At least 2 observations are required")
+    return float(beta)
 
-    value = float(np.mean(values))
-    se = float(np.std(values, ddof=1) / np.sqrt(n))
 
-    z = NormalDist().inv_cdf(0.5 + confidence / 2)
-    interval = (value - z * se, value + z * se)
+def _native_function(name):
+    function = cpp_function(name)
 
-    return Estimate(value, se, interval, n)
+    if function is None:
+        raise NotImplementedError(
+            f"The native function '{name}' is unavailable"
+        )
+
+    return function
 
 
 def estimate_antithetic_uniform(
-    function: Callable[[np.ndarray], np.ndarray],
-    transform: Callable[[np.ndarray], np.ndarray],
+    function: Callable,
+    transform: Callable,
     samples: int,
-    seed: int | None = None,
+    seed=None,
     confidence: float = 0.95,
-) -> Estimate:
-    """Estimate E[function(X)] using antithetic variates.
+    *,
+    backend: str = "auto",
+):
+    validate_backend(backend)
 
-    ``transform`` maps uniform samples U in [0, 1] to samples from the
-    target distribution, typically using its inverse CDF.
-
-    ``samples`` is the total number of function evaluations and must be
-    even. The returned estimate is based on ``samples / 2`` pair averages.
-    Variance reduction is not guaranteed for every function; it is most
-    effective when the function is monotonic.
-    """
-    _validate_samples(samples)
-    _validate_confidence(confidence)
+    samples = _validate_samples(samples)
+    confidence = _validate_confidence(confidence)
 
     if samples % 2 != 0:
-        raise ValueError("samples must be even for antithetic variates")
+        raise ValueError("samples must be even")
 
-    rng = np.random.default_rng(seed)
+    if not callable(function) or not callable(transform):
+        raise TypeError(
+            "function and transform must be callable"
+        )
+
     half_samples = samples // 2
 
-    u = rng.random(half_samples)
-    u_anti = 1.0 - u
+    cpp_seed_supported = (
+        isinstance(seed, Integral)
+        and not isinstance(seed, bool)
+        and 0 <= int(seed) <= 2**64 - 1
+    )
 
-    x1 = _as_sample_vector(transform(u), half_samples, "transform")
-    x2 = _as_sample_vector(transform(u_anti), half_samples, "transform")
+    if backend == "cpp" and not cpp_seed_supported:
+        raise NotImplementedError(
+            "the C++ antithetic sampler requires an integer seed "
+            "between 0 and 2**64 - 1"
+        )
 
-    y1 = _as_sample_vector(function(x1), half_samples, "function")
-    y2 = _as_sample_vector(function(x2), half_samples, "function")
+    def python_samples():
+        rng = np.random.default_rng(seed)
+        uniforms = rng.random(half_samples)
 
-    # Each pair average is one independent observation.
-    y_avg = 0.5 * (y1 + y2)
+        return np.column_stack(
+            (uniforms, 1.0 - uniforms)
+        ).reshape(-1)
 
-    return _summarise(y_avg, confidence)
+    uniforms = dispatch(
+        "antithetic_samples",
+        backend=backend,
+        python_call=python_samples,
+        cpp_call=(
+            lambda: _native_function("antithetic_samples")(
+                half_samples,
+                int(seed),
+            )
+        ) if cpp_seed_supported else None,
+    )
 
+    uniforms = _as_sample_vector(
+        uniforms,
+        samples,
+        "antithetic samples",
+    )
 
+    paired_uniforms = uniforms.reshape(half_samples, 2)
+
+    first_samples = transform(paired_uniforms[:, 0])
+    second_samples = transform(paired_uniforms[:, 1])
+
+    first_samples = _as_sample_vector(
+        first_samples,
+        half_samples,
+        "transform output",
+    )
+    second_samples = _as_sample_vector(
+        second_samples,
+        half_samples,
+        "transform output",
+    )
+
+    first_values = _as_sample_vector(
+        function(first_samples),
+        half_samples,
+        "function output",
+    )
+
+    second_values = _as_sample_vector(
+        function(second_samples),
+        half_samples,
+        "function output",
+    )
+
+    pair_averages = 0.5 * (
+        first_values + second_values
+    )
+
+    if not np.all(np.isfinite(pair_averages)):
+        raise FloatingPointError(
+            "antithetic pair averages contain non-finite values"
+        )
+
+    return _summarise(pair_averages, confidence)
 
 
 def estimate_control_variates(
-    function: Callable[[np.ndarray], np.ndarray],
-    control: Callable[[np.ndarray], np.ndarray],
+    function: Callable,
+    control: Callable,
     control_mean: float,
-    sampler: Callable[[int, np.random.Generator], np.ndarray],
+    sampler: Callable,
     samples: int,
-    pilot_samples: int | None = None,
-    seed: int | None = None,
+    pilot_samples=None,
+    seed=None,
     confidence: float = 0.95,
-) -> Estimate:
-    """Estimate E[function(X)] using a control variate with known mean.
+    *,
+    backend: str = "auto",
+):
+    validate_backend(backend)
 
-    If pilot_samples is provided, the control coefficient is estimated
-    from an independent pilot sample.
+    if not all(
+        callable(item)
+        for item in (function, control, sampler)
+    ):
+        raise TypeError(
+            "function, control and sampler must be callable"
+        )
 
-    Otherwise, the coefficient is estimated from the main sample, which
-    can introduce finite-sample bias.
+    if (
+        isinstance(control_mean, bool)
+        or not np.isscalar(control_mean)
+        or not np.isrealobj(control_mean)
+        or not np.isfinite(control_mean)
+    ):
+        raise ValueError(
+            "control_mean must be a finite real number"
+        )
 
-    Pilot observations are additional and are not included in samples.
-    """
-    _validate_samples(samples)
-    _validate_confidence(confidence)
-
-    if not np.isscalar(control_mean) or np.iscomplexobj(control_mean):
-        raise ValueError("control_mean must be a finite real scalar")
-
-    if not np.isfinite(control_mean):
-        raise ValueError("control_mean must be a finite real scalar")
-
-    if not callable(function):
-        raise TypeError("function must be callable")
-    if not callable(control):
-        raise TypeError("control must be callable")
-    if not callable(sampler):
-        raise TypeError("sampler must be callable")
+    control_mean = float(control_mean)
+    samples = _validate_samples(samples)
+    confidence = _validate_confidence(confidence)
 
     if pilot_samples is not None:
-        _validate_samples(pilot_samples, "pilot_samples")
+        pilot_samples = _validate_samples(
+            pilot_samples,
+            "pilot_samples",
+        )
 
     rng = np.random.default_rng(seed)
-    c = None
+
+    beta = None
+
+    def calculate_beta(values, control_values):
+        if np.var(control_values, ddof=1) == 0.0:
+            return 0.0
+
+        return dispatch(
+            "estimate_optimal_control_beta",
+            backend=backend,
+            python_call=lambda: _python_optimal_beta(
+                values,
+                control_values,
+            ),
+            cpp_call=lambda: _native_function(
+                "estimate_optimal_control_beta"
+            )(
+                values.tolist(),
+                control_values.tolist(),
+            ),
+        )
 
     if pilot_samples is not None:
-        x_pilot = _as_sample_vector(
-            sampler(pilot_samples, rng),
+        pilot_draws = sampler(pilot_samples, rng)
+
+        pilot_values = _as_sample_vector(
+            function(pilot_draws),
             pilot_samples,
-            "sampler",
-        )
-        y_pilot = _as_sample_vector(
-            function(x_pilot),
-            pilot_samples,
-            "function",
-        )
-        z_pilot = _as_sample_vector(
-            control(x_pilot),
-            pilot_samples,
-            "control",
+            "pilot function values",
         )
 
-        with np.errstate(over="ignore", invalid="ignore"):
-            var_z_pilot = float(np.var(z_pilot, ddof=1))
+        pilot_controls = _as_sample_vector(
+            control(pilot_draws),
+            pilot_samples,
+            "pilot control values",
+        )
 
-            if np.isinf(var_z_pilot):
-                raise FloatingPointError("Pilot sample variance overflowed")
+        beta = calculate_beta(
+            pilot_values,
+            pilot_controls,
+        )
 
-            if var_z_pilot > 0.0:
-                cov_pilot = float(
-                    np.cov(y_pilot, z_pilot, ddof=1)[0, 1]
-                )
-                c = cov_pilot / var_z_pilot
-            else:
-                c = 0.0
+    draws = sampler(samples, rng)
 
-        if not np.isfinite(c):
-            raise FloatingPointError(
-                "Pilot sample produced a non-finite control coefficient"
-            )
-
-    x = _as_sample_vector(
-        sampler(samples, rng),
+    values = _as_sample_vector(
+        function(draws),
         samples,
-        "sampler",
-    )
-    y = _as_sample_vector(
-        function(x),
-        samples,
-        "function",
-    )
-    z = _as_sample_vector(
-        control(x),
-        samples,
-        "control",
+        "function values",
     )
 
-    if c is None:
-        with np.errstate(over="ignore", invalid="ignore"):
-            var_z = float(np.var(z, ddof=1))
+    control_values = _as_sample_vector(
+        control(draws),
+        samples,
+        "control values",
+    )
 
-            if np.isinf(var_z):
-                raise FloatingPointError("Main sample variance overflowed")
-
-            if var_z > 0.0:
-                covariance = float(np.cov(y, z, ddof=1)[0, 1])
-                c = covariance / var_z
-            else:
-                c = 0.0
-
-        if not np.isfinite(c):
-            raise FloatingPointError(
-                "Main sample produced a non-finite control coefficient"
-            )
+    if beta is None:
+        beta = calculate_beta(
+            values,
+            control_values,
+        )
 
     with np.errstate(over="ignore", invalid="ignore"):
-        adjusted_values = y - c * (z - control_mean)
+        adjusted_values = (
+            values - beta * (control_values - control_mean)
+        )
 
     if not np.all(np.isfinite(adjusted_values)):
         raise FloatingPointError(
-            "Control variate adjustment produced non-finite values"
+            "control-variate adjustment produced non-finite values"
         )
 
-    return _summarise(adjusted_values, confidence)
+    return _summarise(
+        adjusted_values,
+        confidence,
+    )
+
 
 def estimate_importance_sampling(
-    function: Callable[[np.ndarray], np.ndarray],
-    target_pdf: Callable[[np.ndarray], np.ndarray],
-    proposal_pdf: Callable[[np.ndarray], np.ndarray],
-    sampler: Callable[[int, np.random.Generator], np.ndarray],
+    function: Callable,
+    target_pdf: Callable,
+    proposal_pdf: Callable,
+    sampler: Callable,
     samples: int,
-    seed: int | None = None,
+    seed=None,
     confidence: float = 0.95,
-) -> Estimate:
-    """Estimate an expectation using importance sampling.
+    *,
+    backend: str = "auto",
+):
+    validate_backend(backend)
 
-    Samples are drawn from the proposal distribution and weighted by
-    target_pdf(x) / proposal_pdf(x).
-
-    Both PDFs must be non-negative, finite, and represent densities with
-    respect to the same measure. The proposal must cover the support of
-    the target distribution.
-
-    The support condition is checked at the sampled points. This cannot
-    prove that the proposal covers the entire target support.
-
-    Raises:
-        ValueError: If densities are invalid or the proposal density is zero
-            at a sampled point where the target density is positive.
-        FloatingPointError: If importance weights or weighted observations
-            overflow or become non-finite.
-    """
-    _validate_samples(samples)
-    _validate_confidence(confidence)
-
-    if not callable(function):
-        raise TypeError("function must be callable")
-    if not callable(target_pdf):
-        raise TypeError("target_pdf must be callable")
-    if not callable(proposal_pdf):
-        raise TypeError("proposal_pdf must be callable")
-    if not callable(sampler):
-        raise TypeError("sampler must be callable")
-
-    rng = np.random.default_rng(seed)
-
-    x = _as_sample_vector(
-        sampler(samples, rng),
-        samples,
-        "sampler",
-    )
-
-    target_vals = _as_sample_vector(
-        target_pdf(x),
-        samples,
-        "target_pdf",
-    )
-    proposal_vals = _as_sample_vector(
-        proposal_pdf(x),
-        samples,
-        "proposal_pdf",
-    )
-
-    if np.any(target_vals < 0.0):
-        raise ValueError("target_pdf must be non-negative")
-
-    if np.any(proposal_vals < 0.0):
-        raise ValueError("proposal_pdf must be non-negative")
-
-    if np.any((proposal_vals == 0.0) & (target_vals > 0.0)):
-        raise ValueError(
-            "Proposal density is zero where target density is positive. "
-            "Use a proposal that covers the target support."
+    if not all(
+        callable(item)
+        for item in (
+            function,
+            target_pdf,
+            proposal_pdf,
+            sampler,
+        )
+    ):
+        raise TypeError(
+            "function, target_pdf, proposal_pdf and sampler "
+            "must be callable"
         )
 
-    weights = np.zeros(samples, dtype=float)
+    samples = _validate_samples(samples)
+    confidence = _validate_confidence(confidence)
 
-    with np.errstate(over="ignore", divide="ignore", invalid="ignore"):
-        np.divide(
-            target_vals,
-            proposal_vals,
-            out=weights,
-            where=proposal_vals > 0.0,
+    rng = np.random.default_rng(seed)
+    draws = sampler(samples, rng)
+
+    values = _as_sample_vector(
+        function(draws),
+        samples,
+        "function values",
+    )
+
+    target_densities = _as_sample_vector(
+        target_pdf(draws),
+        samples,
+        "target densities",
+    )
+
+    proposal_densities = _as_sample_vector(
+        proposal_pdf(draws),
+        samples,
+        "proposal densities",
+    )
+
+    if np.any(target_densities < 0):
+        raise ValueError(
+            "target densities must be non-negative"
+        )
+
+    if np.any(proposal_densities < 0):
+        raise ValueError(
+            "proposal densities must be non-negative"
+        )
+
+    unsupported = (
+        (proposal_densities == 0)
+        & (target_densities > 0)
+    )
+
+    if np.any(unsupported):
+        raise ValueError(
+            "Proposal density is zero where target density is positive"
+        )
+
+    both_zero = (
+        (target_densities == 0)
+        & (proposal_densities == 0)
+    )
+
+    safe_target = target_densities.copy()
+    safe_proposal = proposal_densities.copy()
+
+    safe_target[both_zero] = 0.0
+    safe_proposal[both_zero] = 1.0
+
+    try:
+        weights = dispatch(
+            "calculate_importance_weights",
+            backend=backend,
+            python_call=lambda: np.divide(
+                target_densities,
+                proposal_densities,
+                out=np.zeros_like(target_densities),
+                where=proposal_densities > 0,
+            ),
+            cpp_call=lambda: _native_function(
+                "calculate_importance_weights"
+            )(
+                safe_target.tolist(),
+                safe_proposal.tolist(),
+            ),
+        )
+    except OverflowError as error:
+        raise FloatingPointError(
+            "Importance weights contain non-finite values"
+        ) from error
+
+    weights = np.asarray(weights, dtype=float)
+
+    if weights.ndim != 1 or weights.size != samples:
+        raise ValueError(
+            "importance weights must be a one-dimensional "
+            f"array of length {samples}"
         )
 
     if not np.all(np.isfinite(weights)):
         raise FloatingPointError(
-            "Importance weights overflowed or became non-finite"
+            "Importance weights contain non-finite values"
         )
 
-    function_values = _as_sample_vector(
-        function(x),
-        samples,
-        "function",
-    )
+    if np.any(weights < 0):
+        raise ValueError(
+            "importance weights must be non-negative"
+        )
 
     with np.errstate(over="ignore", invalid="ignore"):
-        weighted_values = function_values * weights
+        weighted_values = values * weights
 
     if not np.all(np.isfinite(weighted_values)):
         raise FloatingPointError(
-            "Weighted observations overflowed or became non-finite"
+            "Weighted observations contain non-finite values"
         )
 
-    return _summarise(weighted_values, confidence)
-
+    return _summarise(
+        weighted_values,
+        confidence,
+    )
