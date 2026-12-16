@@ -257,8 +257,7 @@ PYBIND11_MODULE(_core, module) {
         &montecarlo::inverse_transform_samples,
         py::arg("count"),
         py::arg("inverse_cdf"),
-        py::arg("seed"),
-        py::call_guard<py::gil_scoped_release>()
+        py::arg("seed")
     );
 
 

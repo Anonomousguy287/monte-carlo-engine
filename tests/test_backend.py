@@ -242,3 +242,25 @@ def test_dispatch_rejects_invalid_function_names(function_name):
             python_call=lambda: "python",
         )
 
+def test_dispatch_does_not_fallback_after_cpp_runtime_error(monkeypatch):
+    _fake_cpp(monkeypatch, example=lambda: "native")
+
+    def failing_cpp_call():
+        raise RuntimeError("native execution failed")
+
+    python_called = False
+
+    def python_call():
+        nonlocal python_called
+        python_called = True
+        return "python"
+
+    with pytest.raises(RuntimeError, match="native execution failed"):
+        _backend.dispatch(
+            "example",
+            backend="auto",
+            python_call=python_call,
+            cpp_call=failing_cpp_call,
+        )
+
+    assert python_called is False
