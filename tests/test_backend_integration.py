@@ -439,3 +439,151 @@ def test_parallel_python_backend_does_not_call_cpp(monkeypatch):
     assert parallel_mean(
         [2.0, 4.0, 6.0], backend="python"
     ) == pytest.approx(4.0)
+
+
+@pytest.mark.parametrize("backend", ["auto", "cpp"])
+def test_native_runtime_error_is_not_silently_hidden(monkeypatch, backend):
+    from montecarlo.simulation.parallel import parallel_mean
+
+    def failing_native(values, options=None):
+        raise RuntimeError("native calculation failed")
+
+    _install_fake_cpp(
+        monkeypatch,
+        parallel_estimate_mean=failing_native,
+    )
+
+    with pytest.raises(RuntimeError, match="native calculation failed"):
+        parallel_mean(
+            [1.0, 2.0, 3.0],
+            backend=backend,
+        )
+
+
+import numpy as np
+import pytest
+
+@pytest.mark.parametrize(
+    "function_name, call",
+    [
+        (
+            "normal_samples",
+            lambda: __import__(
+                "montecarlo.simulation.sampling",
+                fromlist=["normal"]
+            ).normal(3, backend="cpp")
+        ),
+        (
+            "uniform_samples",
+            lambda: __import__(
+                "montecarlo.simulation.sampling",
+                fromlist=["uniform"]
+            ).uniform(0, 1, 3, backend="cpp")
+        ),
+        (
+            "exponential_samples",
+            lambda: __import__(
+                "montecarlo.simulation.sampling",
+                fromlist=["exponential"]
+            ).exponential(1, 3, backend="cpp")
+        ),
+    ],
+)
+def test_native_sampling_rejects_non_finite_results(
+    monkeypatch, function_name, call
+):
+    from types import SimpleNamespace
+    import montecarlo._backend as _backend
+
+    monkeypatch.setattr(_backend, "CPP_AVAILABLE", True)
+    monkeypatch.setattr(
+        _backend,
+        "_cpp_core",
+        SimpleNamespace(
+            **{
+                function_name: lambda *args: [0.1, float("nan"), 0.3]
+            }
+        ),
+    )
+
+    with pytest.raises(ValueError, match="non-finite"):
+        call()
+
+
+@pytest.mark.parametrize(
+    "function_name, call",
+    [
+        (
+            "parallel_uniform_samples",
+            lambda: __import__(
+                "montecarlo.simulation.parallel",
+                fromlist=["parallel_uniform_samples"]
+            ).parallel_uniform_samples(3, backend="cpp"),
+        ),
+        (
+            "parallel_normal_samples",
+            lambda: __import__(
+                "montecarlo.simulation.parallel",
+                fromlist=["parallel_normal_samples"]
+            ).parallel_normal_samples(3, backend="cpp"),
+        ),
+    ],
+)
+def test_parallel_native_samples_reject_non_finite_results(
+    monkeypatch, function_name, call
+):
+    from types import SimpleNamespace
+    import montecarlo._backend as _backend
+
+    monkeypatch.setattr(_backend, "CPP_AVAILABLE", True)
+    monkeypatch.setattr(
+        _backend,
+        "_cpp_core",
+        SimpleNamespace(
+            **{
+                function_name: lambda *args: [0.1, float("nan"), 0.3]
+            }
+        ),
+    )
+
+    with pytest.raises(ValueError, match="non-finite"):
+        call()
+
+
+def test_parallel_mean_rejects_non_finite_native_result(monkeypatch):
+    from types import SimpleNamespace
+    import montecarlo._backend as _backend
+    from montecarlo.simulation.parallel import parallel_mean
+
+    monkeypatch.setattr(_backend, "CPP_AVAILABLE", True)
+    monkeypatch.setattr(
+        _backend,
+        "_cpp_core",
+        SimpleNamespace(
+            parallel_estimate_mean=lambda *args: float("nan")
+        ),
+    )
+
+    with pytest.raises(ValueError, match="non-finite"):
+        parallel_mean([1.0, 2.0, 3.0], backend="cpp")
+
+
+@pytest.mark.parametrize("invalid_result", [float("nan"), 4.5, -0.1])
+def test_parallel_pi_rejects_invalid_native_result(
+    monkeypatch, invalid_result
+):
+    from types import SimpleNamespace
+    import montecarlo._backend as _backend
+    from montecarlo.simulation.parallel import parallel_pi
+
+    monkeypatch.setattr(_backend, "CPP_AVAILABLE", True)
+    monkeypatch.setattr(
+        _backend,
+        "_cpp_core",
+        SimpleNamespace(
+            parallel_estimate_pi=lambda *args: invalid_result
+        ),
+    )
+
+    with pytest.raises(ValueError, match="invalid estimate"):
+        parallel_pi(100, backend="cpp")

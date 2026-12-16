@@ -86,6 +86,21 @@ def _resolve_seed(seed: int | None) -> int:
     sequence = np.random.SeedSequence()
     return int(sequence.generate_state(1, dtype=np.uint64)[0])
 
+def _validate_native_samples(values, count, function_name):
+    """Validate samples returned by a native parallel function."""
+    result = np.asarray(values, dtype=float)
+
+    if result.shape != (count,):
+        raise ValueError(
+            f"Native {function_name} returned an unexpected output shape."
+        )
+
+    if not np.all(np.isfinite(result)):
+        raise ValueError(
+            f"Native {function_name} returned non-finite values."
+        )
+
+    return result
 
 def _calculate_interval(
     value: float,
@@ -355,9 +370,8 @@ def parallel_estimate_mean(
     return _combine_estimates(results, confidence)
 
 
-# ---------------------------------------------------------------------
 # Native C++ parallel operations
-# ---------------------------------------------------------------------
+
 
 def parallel_uniform_samples(
     count: int,
@@ -375,16 +389,18 @@ def parallel_uniform_samples(
     def python_call() -> np.ndarray:
         return np.random.default_rng(seed).uniform(0.0, 1.0, count)
 
-    result = dispatch(
+    return dispatch(
         "parallel_uniform_samples",
         backend=backend,
         python_call=python_call,
-        cpp_call=lambda: cpp_function("parallel_uniform_samples")(
-            count, seed
+        cpp_call=lambda: _validate_native_samples(
+            cpp_function("parallel_uniform_samples")(count, seed),
+            count,
+            "parallel_uniform_samples",
         ),
     )
 
-    return np.asarray(result, dtype=float)
+
 
 
 def parallel_normal_samples(
@@ -415,17 +431,18 @@ def parallel_normal_samples(
             mean, standard_deviation, count
         )
 
-    result = dispatch(
+    return dispatch(
         "parallel_normal_samples",
         backend=backend,
         python_call=python_call,
-        cpp_call=lambda: cpp_function("parallel_normal_samples")(
-            count, mean, standard_deviation, seed
+        cpp_call=lambda: _validate_native_samples(
+            cpp_function("parallel_normal_samples")(
+                count, mean, standard_deviation, seed
+            ),
+            count,
+            "parallel_normal_samples",
         ),
     )
-
-    return np.asarray(result, dtype=float)
-
 
 def parallel_mean(
     values: Any,
@@ -456,7 +473,7 @@ def parallel_mean(
 
         return result
 
-    return float(dispatch(
+    result = float(dispatch(
         "parallel_estimate_mean",
         backend=backend,
         python_call=python_call,
@@ -464,6 +481,11 @@ def parallel_mean(
             array.tolist()
         ),
     ))
+
+    if not np.isfinite(result):
+        raise ValueError("Native parallel_mean returned a non-finite result.")
+
+    return result
 
 
 def parallel_pi(
@@ -487,7 +509,7 @@ def parallel_pi(
         )
         return float(4.0 * inside / sample_count)
 
-    return float(dispatch(
+    result = float(dispatch(
         "parallel_estimate_pi",
         backend=backend,
         python_call=python_call,
@@ -495,3 +517,10 @@ def parallel_pi(
             sample_count, seed
         ),
     ))
+
+    if not np.isfinite(result) or not 0.0 <= result <= 4.0:
+        raise ValueError(
+            "Native parallel_pi returned an invalid estimate."
+        )
+
+    return result

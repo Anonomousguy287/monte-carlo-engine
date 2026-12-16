@@ -38,6 +38,15 @@ def _validate_count(value: int, name: str, minimum: int = 0) -> int:
     return value
 
 
+def _validate_native_samples(values, size):
+    result = np.asarray(values, dtype=float).reshape(size)
+
+    if not np.all(np.isfinite(result)):
+        raise ValueError("Native sampling returned non-finite values.")
+
+    return result
+
+
 def _get_total_samples(size: int | tuple[int, ...]) -> int:
     """Calculate the total number of elements in a requested sample shape."""
     if isinstance(size, Integral) and not isinstance(size, (bool, np.bool_)):
@@ -106,10 +115,19 @@ def box_muller(
         "normal_samples",
         backend=backend,
         python_call=lambda: _box_muller_values(total, generator).reshape(size),
-        cpp_call=lambda: np.asarray(_backend.cpp_function("normal_samples")(
-            total, 0.0, 1.0,
-            int(generator.integers(0, np.iinfo(np.uint64).max, dtype=np.uint64)),
-        ), dtype=float).reshape(size),
+        cpp_call=lambda: _validate_native_samples(
+            _backend.cpp_function("normal_samples")(
+                total,
+                0.0,
+                1.0,
+                int(generator.integers(
+                    0,
+                    np.iinfo(np.uint64).max,
+                    dtype=np.uint64
+                )),
+            ),
+            size,
+        ),
     ), dtype=float)
 
 
@@ -163,24 +181,43 @@ def uniform(
     if low >= high:
         raise ValueError("low must be strictly less than high")
 
+
     if size is not None:
         total = _get_total_samples(size)
         generator = _get_rng(rng)
+
         result = _backend.dispatch(
             "uniform_samples",
             backend=backend,
             python_call=lambda: generator.uniform(low, high, size=size),
-            cpp_call=lambda: np.asarray(_backend.cpp_function("uniform_samples")(
-                total, low, high,
-                int(generator.integers(0, np.iinfo(np.uint64).max, dtype=np.uint64)),
-            ), dtype=float).reshape(size),
+            cpp_call=lambda: _validate_native_samples(
+                _backend.cpp_function("uniform_samples")(
+                    total,
+                    low,
+                    high,
+                    int(generator.integers(
+                        0,
+                        np.iinfo(np.uint64).max,
+                        dtype=np.uint64
+                    )),
+                ),
+                size,
+            ),
         )
+
         return np.asarray(result, dtype=float)
 
     if backend == "cpp":
-        return _backend.dispatch("uniform_samples", backend=backend,
-            python_call=lambda: _get_rng(rng).uniform(low, high, size=size))
+        return _backend.dispatch(
+            "uniform_samples",
+            backend=backend,
+            python_call=lambda: _get_rng(rng).uniform(
+                low, high, size=size
+            ),
+        )
+
     return _get_rng(rng).uniform(low, high, size=size)
+
 
 
 def exponential(
@@ -210,16 +247,25 @@ def exponential(
         return -scale * np.log1p(-u)
 
     total = _get_total_samples(size)
-    return np.asarray(_backend.dispatch(
+    return _backend.dispatch(
         "exponential_samples",
         backend=backend,
-        python_call=lambda: -scale * np.log1p(-generator.random(size=size)),
-        cpp_call=lambda: np.asarray(_backend.cpp_function("exponential_samples")(
-            total, 1.0 / scale,
-            int(generator.integers(0, np.iinfo(np.uint64).max, dtype=np.uint64)),
-        ), dtype=float).reshape(size),
-    ), dtype=float)
-
+        python_call=lambda: -scale * np.log1p(
+            -generator.random(size=size)
+        ),
+        cpp_call=lambda: _validate_native_samples(
+            _backend.cpp_function("exponential_samples")(
+                total,
+                1.0 / scale,
+                int(generator.integers(
+                    0,
+                    np.iinfo(np.uint64).max,
+                    dtype=np.uint64
+                )),
+            ),
+            size,
+        ),
+    )
 
 def inverse_transform(
     u: Array,

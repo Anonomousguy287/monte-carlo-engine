@@ -20,6 +20,22 @@ def _as_1d_array(values: np.ndarray, name: str = "values") -> np.ndarray:
 
     return values
 
+def _validate_native_history(values, expected_size, function_name):
+    """Validate the output of a native cumulative-history function."""
+    result = np.asarray(values, dtype=float)
+
+    if result.ndim != 1 or len(result) != expected_size:
+        raise ValueError(
+            f"Native {function_name} returned an unexpected output length."
+        )
+
+    if not np.all(np.isfinite(result)):
+        raise ValueError(
+            f"Native {function_name} returned non-finite values."
+        )
+
+    return result
+
 # General IID Monte Carlo diagnostics
 
 def running_mean(values: np.ndarray, backend: str = "auto") -> np.ndarray:
@@ -39,9 +55,12 @@ def running_mean(values: np.ndarray, backend: str = "auto") -> np.ndarray:
         "running_mean_history",
         backend=backend,
         python_call=lambda: np.cumsum(values) / np.arange(1, len(values) + 1),
-        cpp_call=lambda: np.asarray(_backend.cpp_function("running_mean_history")(values), dtype=float),
+        cpp_call=lambda: _validate_native_history(
+            _backend.cpp_function("running_mean_history")(values),
+            len(values),
+            "running_mean",
+        ),
     )
-
 
 def running_variance(values: np.ndarray, backend: str = "auto") -> np.ndarray:
     """
@@ -75,11 +94,13 @@ def running_variance(values: np.ndarray, backend: str = "auto") -> np.ndarray:
         backend=backend,
         python_call=lambda: variance,
         cpp_call=(
-            (lambda: np.asarray(_backend.cpp_function("running_variance_history")(values), dtype=float))
-            if n >= 2 else None
-        ),
+            lambda: _validate_native_history(
+                _backend.cpp_function("running_variance_history")(values),
+                n,
+                "running_variance",
+            )
+        ) if n >= 2 else None,
     )
-
 
 def running_standard_error(values: np.ndarray, backend: str = "auto") -> np.ndarray:
     """Calculate the cumulative standard error of the mean."""
@@ -206,6 +227,7 @@ def convergence_rate(
     ))
 
 
+
 def error_vs_sample_size(
     values: np.ndarray,
     true_value: float,
@@ -250,9 +272,38 @@ def error_vs_sample_size(
     errors = np.abs(means[sample_sizes - 1] - true_value)
 
     def _native_points():
-        points = _backend.cpp_function("error_vs_sample_size")(sample_sizes, errors)
-        native_sizes = np.asarray([point.sample_size for point in points], dtype=int)
-        native_errors = np.asarray([point.error for point in points], dtype=float)
+        points = list(
+            _backend.cpp_function("error_vs_sample_size")(
+                sample_sizes, errors
+            )
+        )
+
+        native_sizes = np.asarray(
+            [point.sample_size for point in points],
+            dtype=int,
+        )
+        native_errors = np.asarray(
+            [point.error for point in points],
+            dtype=float,
+        )
+
+        if len(native_sizes) != len(sample_sizes):
+            raise ValueError(
+                "Native error_vs_sample_size returned an unexpected "
+                "number of points."
+            )
+
+        if not np.array_equal(native_sizes, sample_sizes):
+            raise ValueError(
+                "Native error_vs_sample_size returned unexpected "
+                "sample sizes or incorrect ordering."
+            )
+
+        if not np.all(np.isfinite(native_errors)):
+            raise ValueError(
+                "Native error_vs_sample_size returned non-finite errors."
+            )
+
         return native_sizes, native_errors
 
     return _backend.dispatch(
