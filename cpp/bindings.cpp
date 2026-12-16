@@ -168,7 +168,8 @@ PYBIND11_MODULE(_core, module) {
         py::arg("count"),
         py::arg("lower"),
         py::arg("upper"),
-        py::arg("seed")
+        py::arg("seed"),
+        py::call_guard<py::gil_scoped_release>()
     );
 
     module.def(
@@ -196,7 +197,8 @@ PYBIND11_MODULE(_core, module) {
         py::arg("count"),
         py::arg("mean"),
         py::arg("standard_deviation"),
-        py::arg("seed")
+        py::arg("seed"),
+        py::call_guard<py::gil_scoped_release>()
     );
 
     module.def(
@@ -220,7 +222,8 @@ PYBIND11_MODULE(_core, module) {
         >(&montecarlo::exponential_samples),
         py::arg("count"),
         py::arg("rate"),
-        py::arg("seed")
+        py::arg("seed"),
+        py::call_guard<py::gil_scoped_release>()
     );
 
     module.def(
@@ -229,7 +232,8 @@ PYBIND11_MODULE(_core, module) {
         py::arg("count"),
         py::arg("trials"),
         py::arg("probability"),
-        py::arg("seed")
+        py::arg("seed"),
+        py::call_guard<py::gil_scoped_release>()
     );
 
     module.def(
@@ -237,7 +241,8 @@ PYBIND11_MODULE(_core, module) {
         &montecarlo::poisson_samples,
         py::arg("count"),
         py::arg("rate"),
-        py::arg("seed")
+        py::arg("seed"),
+        py::call_guard<py::gil_scoped_release>()
     );
 
     module.def(
@@ -252,8 +257,10 @@ PYBIND11_MODULE(_core, module) {
         &montecarlo::inverse_transform_samples,
         py::arg("count"),
         py::arg("inverse_cdf"),
-        py::arg("seed")
+        py::arg("seed"),
+        py::call_guard<py::gil_scoped_release>()
     );
+
 
     // Sampling without replacement
 
@@ -320,7 +327,8 @@ PYBIND11_MODULE(_core, module) {
         py::arg("dimensions"),
         py::arg("lower"),
         py::arg("upper"),
-        py::arg("seed")
+        py::arg("seed"),
+        py::call_guard<py::gil_scoped_release>()
     );
 
     module.def(
@@ -357,7 +365,8 @@ PYBIND11_MODULE(_core, module) {
         >(&montecarlo::weighted_sample_indices),
         py::arg("weights"),
         py::arg("sample_size"),
-        py::arg("seed")
+        py::arg("seed"),
+        py::call_guard<py::gil_scoped_release>()
     );
 
     // Stratified sampling
@@ -387,7 +396,8 @@ PYBIND11_MODULE(_core, module) {
         py::arg("count"),
         py::arg("lower"),
         py::arg("upper"),
-        py::arg("seed")
+        py::arg("seed"),
+        py::call_guard<py::gil_scoped_release>()
     );
 
     // Multivariate normal sampling
@@ -398,7 +408,8 @@ PYBIND11_MODULE(_core, module) {
         py::arg("count"),
         py::arg("mean"),
         py::arg("covariance"),
-        py::arg("seed")
+        py::arg("seed"),
+        py::call_guard<py::gil_scoped_release>()
     );
 
     // Parallel processing configuration
@@ -1060,48 +1071,39 @@ PYBIND11_MODULE(_core, module) {
         .def(
             "add",
             &montecarlo::OnlineStatistics::add,
-            py::arg("value"),
-            py::call_guard<py::gil_scoped_release>()
+            py::arg("value")
         )
         .def(
             "count",
-            &montecarlo::OnlineStatistics::count,
-            py::call_guard<py::gil_scoped_release>()
+            &montecarlo::OnlineStatistics::count
         )
         .def(
             "mean",
-            &montecarlo::OnlineStatistics::mean,
-            py::call_guard<py::gil_scoped_release>()
+            &montecarlo::OnlineStatistics::mean
         )
         .def(
             "population_variance",
-            &montecarlo::OnlineStatistics::population_variance,
-            py::call_guard<py::gil_scoped_release>()
+            &montecarlo::OnlineStatistics::population_variance
         )
         .def(
             "sample_variance",
-            &montecarlo::OnlineStatistics::sample_variance,
-            py::call_guard<py::gil_scoped_release>()
+            &montecarlo::OnlineStatistics::sample_variance
         )
         .def(
             "sample_standard_deviation",
-            &montecarlo::OnlineStatistics::sample_standard_deviation,
-            py::call_guard<py::gil_scoped_release>()
+            &montecarlo::OnlineStatistics::sample_standard_deviation
         )
         .def(
             "standard_error",
-            &montecarlo::OnlineStatistics::standard_error,
-            py::call_guard<py::gil_scoped_release>()
+            &montecarlo::OnlineStatistics::standard_error
         )
         .def(
             "skewness",
-            &montecarlo::OnlineStatistics::skewness,
-            py::call_guard<py::gil_scoped_release>()
+            &montecarlo::OnlineStatistics::skewness
         )
         .def(
             "excess_kurtosis",
-            &montecarlo::OnlineStatistics::excess_kurtosis,
-            py::call_guard<py::gil_scoped_release>()
+            &montecarlo::OnlineStatistics::excess_kurtosis
         );
 
     // Standalone statistics functions.
