@@ -159,3 +159,65 @@ def test_backend_names_are_validated_consistently(backend):
     # The selector's documented interface uses lowercase backend names.
     with pytest.raises(ValueError):
         _backend.select_backend("anything", backend=backend)
+
+
+def test_dispatch_python_backend_does_not_call_cpp(monkeypatch):
+    _fake_cpp(monkeypatch, example=lambda: "cpp")
+
+    result = _backend.dispatch(
+        "example",
+        backend="python",
+        python_call=lambda: "python",
+        cpp_call=lambda: "cpp",
+    )
+
+    assert result == "python"
+
+
+def test_dispatch_auto_uses_cpp_when_available(monkeypatch):
+    _fake_cpp(monkeypatch, example=lambda: "native result")
+
+    result = _backend.dispatch(
+        "example",
+        backend="auto",
+        python_call=lambda: "python result",
+        cpp_call=lambda: _backend.cpp_function("example")(),
+    )
+
+    assert result == "native result"
+
+
+def test_dispatch_auto_falls_back_when_cpp_call_missing(monkeypatch):
+    _fake_cpp(monkeypatch, example=lambda: "native result")
+
+    result = _backend.dispatch(
+        "example",
+        backend="auto",
+        python_call=lambda: "python result",
+    )
+
+    assert result == "python result"
+
+
+def test_dispatch_cpp_requires_cpp_call(monkeypatch):
+    _fake_cpp(monkeypatch, example=lambda: "native result")
+
+    with pytest.raises(NotImplementedError):
+        _backend.dispatch(
+            "example",
+            backend="cpp",
+            python_call=lambda: "python result",
+        )
+
+
+def test_dispatch_cpp_uses_native_implementation(monkeypatch):
+    _fake_cpp(monkeypatch, example=lambda value: value * 2)
+
+    result = _backend.dispatch(
+        "example",
+        backend="cpp",
+        python_call=lambda: 0,
+        cpp_call=lambda: _backend.cpp_function("example")(5),
+    )
+
+    assert result == 10

@@ -322,3 +322,120 @@ def test_real_cpp_backend_smoke_integration():
     )
     assert estimate.value == pytest.approx(1.5)
     assert estimate.samples == 4
+
+
+def test_parallel_uniform_samples_dispatches_to_cpp(monkeypatch):
+    from montecarlo.simulation.parallel import parallel_uniform_samples
+
+    captured = {}
+
+    def native(count, seed, options=None):
+        captured["count"] = count
+        captured["seed"] = seed
+        return [0.25] * count
+
+    _install_fake_cpp(monkeypatch, parallel_uniform_samples=native)
+
+    result = parallel_uniform_samples(8, seed=42)
+
+    np.testing.assert_array_equal(result, np.full(8, 0.25))
+    assert captured["count"] == 8
+    assert captured["seed"] == 42
+
+
+def test_parallel_normal_samples_dispatches_to_cpp(monkeypatch):
+    from montecarlo.simulation.parallel import parallel_normal_samples
+
+    captured = {}
+
+    def native(count, mean, standard_deviation, seed, options=None):
+        captured.update(
+            count=count,
+            mean=mean,
+            standard_deviation=standard_deviation,
+            seed=seed,
+        )
+        return [2.0] * count
+
+    _install_fake_cpp(monkeypatch, parallel_normal_samples=native)
+
+    result = parallel_normal_samples(
+        5, mean=2.0, standard_deviation=0.5, seed=17
+    )
+
+    np.testing.assert_array_equal(result, np.full(5, 2.0))
+    assert captured == {
+        "count": 5,
+        "mean": 2.0,
+        "standard_deviation": 0.5,
+        "seed": 17,
+    }
+
+
+def test_parallel_mean_dispatches_to_cpp(monkeypatch):
+    from montecarlo.simulation.parallel import parallel_mean
+
+    captured = {}
+
+    def native(values, options=None):
+        captured["values"] = values
+        return float(np.mean(values))
+
+    _install_fake_cpp(monkeypatch, parallel_estimate_mean=native)
+
+    result = parallel_mean([1.0, 2.0, 3.0, 4.0])
+
+    assert result == pytest.approx(2.5)
+    assert captured["values"] == [1.0, 2.0, 3.0, 4.0]
+
+
+def test_parallel_pi_dispatches_to_cpp(monkeypatch):
+    from montecarlo.simulation.parallel import parallel_pi
+
+    captured = {}
+
+    def native(sample_count, seed, options=None):
+        captured.update(sample_count=sample_count, seed=seed)
+        return 3.14
+
+    _install_fake_cpp(monkeypatch, parallel_estimate_pi=native)
+
+    result = parallel_pi(10_000, seed=123)
+
+    assert result == pytest.approx(3.14)
+    assert captured == {"sample_count": 10_000, "seed": 123}
+
+
+def test_parallel_auto_falls_back_to_python_when_native_missing(monkeypatch):
+    from montecarlo.simulation.parallel import parallel_mean
+
+    _install_fake_cpp(monkeypatch)
+
+    result = parallel_mean([2.0, 4.0, 6.0])
+
+    assert result == pytest.approx(4.0)
+
+
+def test_parallel_cpp_requires_native_implementation(monkeypatch):
+    from montecarlo.simulation.parallel import parallel_mean
+
+    _install_fake_cpp(monkeypatch)
+
+    with pytest.raises(NotImplementedError):
+        parallel_mean([2.0, 4.0, 6.0], backend="cpp")
+
+
+def test_parallel_python_backend_does_not_call_cpp(monkeypatch):
+    from montecarlo.simulation.parallel import parallel_mean
+
+    def should_not_run(*args, **kwargs):
+        raise AssertionError("C++ must not be called")
+
+    _install_fake_cpp(
+        monkeypatch,
+        parallel_estimate_mean=should_not_run,
+    )
+
+    assert parallel_mean(
+        [2.0, 4.0, 6.0], backend="python"
+    ) == pytest.approx(4.0)
