@@ -2,7 +2,7 @@
 """Parallel execution utilities for Monte Carlo simulations.
 
 Supports batch execution, multithreading, multiprocessing, independent
-random-number streams, and optional MPI-based distributed estimation.
+random-number streams, and native C++ parallel operations.
 
 For process-based execution, functions passed to workers must be picklable.
 In scripts using the spawn start method, protect the entry point with:
@@ -10,18 +10,21 @@ In scripts using the spawn start method, protect the entry point with:
     if __name__ == "__main__":
         ...
 
-MPI support requires the optional mpi4py package. Every MPI rank must call
-mpi_parallel_estimate_mean collectively.
+The existing callback-based functions use Python execution modes:
+"serial", "thread", and "process".
+
+Native operations support backend="auto", "python", and "cpp".
 """
 
 import os
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
-from numbers import Integral
+from numbers import Integral, Real
 from statistics import NormalDist
 from typing import Any, Callable
 
 import numpy as np
 
+from .._backend import dispatch, cpp_function
 from .estimators import Estimate, Sampler, estimate_mean
 
 
@@ -63,6 +66,27 @@ def _validate_confidence(confidence: float) -> float:
     return confidence
 
 
+def _validate_finite_real(value: Any, name: str) -> float:
+    """Validate a finite real scalar."""
+    if (
+        not isinstance(value, Real)
+        or isinstance(value, (bool, np.bool_))
+        or not np.isfinite(value)
+    ):
+        raise ValueError(f"{name} must be a finite real number")
+
+    return float(value)
+
+
+def _resolve_seed(seed: int | None) -> int:
+    """Resolve None to a valid unsigned 64-bit seed."""
+    if seed is not None:
+        return seed
+
+    sequence = np.random.SeedSequence()
+    return int(sequence.generate_state(1, dtype=np.uint64)[0])
+
+
 def _calculate_interval(
     value: float,
     standard_error: float,
@@ -81,18 +105,7 @@ def spawn_generators(
     streams: int,
     seed: int | None = None,
 ) -> list[np.random.Generator]:
-    """Create independent reproducible random-number generators.
-
-    Each generator receives a child SeedSequence, making this suitable
-    for assigning independent random streams to simulation workers.
-
-    Args:
-        streams: Number of generators to create.
-        seed: Optional master seed.
-
-    Returns:
-        A list of independent NumPy Generator instances.
-    """
+    """Create independent reproducible random-number generators."""
     streams = _validate_integer(streams, "streams")
     seed = _validate_seed(seed)
 
@@ -105,23 +118,19 @@ def spawn_generators(
     ]
 
 
-def _spawn_seeds(
-    count: int,
-    seed: int | None,
-) -> list[int]:
+def _spawn_seeds(count: int, seed: int | None) -> list[int]:
     """Generate independent integer seeds for execution tasks."""
     generators = spawn_generators(count, seed)
 
     return [
-        int(generator.integers(0, np.iinfo(np.uint64).max, dtype=np.uint64))
+        int(generator.integers(
+            0, np.iinfo(np.uint64).max, dtype=np.uint64
+        ))
         for generator in generators
     ]
 
 
-def _partition_samples(
-    total_samples: int,
-    workers: int,
-) -> list[int]:
+def _partition_samples(total_samples: int, workers: int) -> list[int]:
     """Split a sample count as evenly as possible."""
     base = total_samples // workers
     remainder = total_samples % workers
@@ -150,26 +159,11 @@ def batch_simulation(
     backend: str = "serial",
     seed: int | None = None,
 ) -> list[Any]:
-    """Run a simulation function over a sequence of independent batches.
+    """Run a simulation function over independent batches.
 
-    The simulation function must accept:
+    The simulation function must accept function(batch_samples, rng).
 
-        function(batch_samples, rng)
-
-    Args:
-        function: Function executed once per batch.
-        total_samples: Total number of observations to simulate.
-        batch_size: Maximum number of observations per batch.
-        workers: Number of worker threads or processes.
-        backend: "serial", "thread", or "process".
-        seed: Optional master seed.
-
-    Returns:
-        A list of batch results in their original batch order.
-
-    Notes:
-        Process-based execution requires a picklable function.
-        The final batch may contain fewer observations than batch_size.
+    backend must be "serial", "thread", or "process".
     """
     total_samples = _validate_integer(
         total_samples, "total_samples", minimum=1
@@ -249,11 +243,9 @@ def _combine_estimates(
         raise ValueError("at least two total samples are required")
 
     combined_value = sum(
-        result.value * result.samples
-        for result in results
+        result.value * result.samples for result in results
     ) / total_samples
 
-    # Recover each worker's sample variance from its standard error.
     within_group_ss = sum(
         (result.samples - 1)
         * result.standard_error**2
@@ -261,7 +253,6 @@ def _combine_estimates(
         for result in results
     )
 
-    # Account for differences between the worker sample means.
     between_group_ss = sum(
         result.samples * (result.value - combined_value) ** 2
         for result in results
@@ -277,9 +268,7 @@ def _combine_estimates(
     combined_se = float(np.sqrt(pooled_variance / total_samples))
 
     interval = _calculate_interval(
-        combined_value,
-        combined_se,
-        confidence,
+        combined_value, combined_se, confidence
     )
 
     return Estimate(
@@ -299,29 +288,9 @@ def parallel_estimate_mean(
     confidence: float = 0.95,
     backend: str = "process",
 ) -> Estimate:
-    """Estimate E[function(X)] using parallel Monte Carlo simulation.
+    """Estimate E[function(X)] using Python parallel execution.
 
-    Args:
-        function: Function evaluated on sampled observations.
-        sampler: Function generating observations from a NumPy Generator.
-        total_samples: Total number of observations.
-        workers: Number of worker threads or processes.
-        seed: Optional master seed.
-        confidence: Confidence level for the returned interval.
-        backend: "serial", "thread", or "process".
-
-    Returns:
-        An Estimate containing the combined mean, standard error,
-        confidence interval, and total sample count.
-
-    Notes:
-        Each worker receives an independent random-number stream.
-        Results are reproducible for a fixed seed and worker count.
-        Changing the worker count changes the stream partitioning.
-
-        Process-based execution requires function and sampler to be
-        picklable. Protect script entry points with an if __name__
-        == "__main__" guard when using spawn-based multiprocessing.
+    backend must be "serial", "thread", or "process".
     """
     total_samples = _validate_integer(
         total_samples, "total_samples", minimum=2
@@ -347,7 +316,6 @@ def parallel_estimate_mean(
     if backend == "serial":
         workers = 1
 
-    # Every worker needs at least two observations for sample variance.
     workers = min(workers, total_samples // 2)
 
     sample_counts = _partition_samples(total_samples, workers)
@@ -363,7 +331,6 @@ def parallel_estimate_mean(
                 confidence,
             )
         ]
-
     else:
         executor_class = (
             ThreadPoolExecutor if backend == "thread"
@@ -386,3 +353,145 @@ def parallel_estimate_mean(
             results = [future.result() for future in futures]
 
     return _combine_estimates(results, confidence)
+
+
+# ---------------------------------------------------------------------
+# Native C++ parallel operations
+# ---------------------------------------------------------------------
+
+def parallel_uniform_samples(
+    count: int,
+    seed: int | None = None,
+    *,
+    backend: str = "auto",
+) -> np.ndarray:
+    """Generate uniform [0, 1) samples using the parallel backend.
+
+    backend may be "auto", "python", or "cpp".
+    """
+    count = _validate_integer(count, "count")
+    seed = _resolve_seed(_validate_seed(seed))
+
+    def python_call() -> np.ndarray:
+        return np.random.default_rng(seed).uniform(0.0, 1.0, count)
+
+    result = dispatch(
+        "parallel_uniform_samples",
+        backend=backend,
+        python_call=python_call,
+        cpp_call=lambda: cpp_function("parallel_uniform_samples")(
+            count, seed
+        ),
+    )
+
+    return np.asarray(result, dtype=float)
+
+
+def parallel_normal_samples(
+    count: int,
+    mean: float = 0.0,
+    standard_deviation: float = 1.0,
+    seed: int | None = None,
+    *,
+    backend: str = "auto",
+) -> np.ndarray:
+    """Generate normal samples using the parallel backend.
+
+    backend may be "auto", "python", or "cpp".
+    """
+    count = _validate_integer(count, "count")
+    mean = _validate_finite_real(mean, "mean")
+    standard_deviation = _validate_finite_real(
+        standard_deviation, "standard_deviation"
+    )
+
+    if standard_deviation < 0.0:
+        raise ValueError("standard_deviation must be non-negative")
+
+    seed = _resolve_seed(_validate_seed(seed))
+
+    def python_call() -> np.ndarray:
+        return np.random.default_rng(seed).normal(
+            mean, standard_deviation, count
+        )
+
+    result = dispatch(
+        "parallel_normal_samples",
+        backend=backend,
+        python_call=python_call,
+        cpp_call=lambda: cpp_function("parallel_normal_samples")(
+            count, mean, standard_deviation, seed
+        ),
+    )
+
+    return np.asarray(result, dtype=float)
+
+
+def parallel_mean(
+    values: Any,
+    *,
+    backend: str = "auto",
+) -> float:
+    """Calculate the mean of an existing array using the parallel backend.
+
+    This is the array-based native estimator. The existing
+    parallel_estimate_mean() remains the callback-based Python estimator.
+    """
+    array = np.asarray(values, dtype=float)
+
+    if array.ndim != 1:
+        raise ValueError("values must be a one-dimensional array")
+
+    if array.size == 0:
+        raise ValueError("values must not be empty")
+
+    if not np.all(np.isfinite(array)):
+        raise ValueError("values must contain only finite numbers")
+
+    def python_call() -> float:
+        result = float(np.mean(array))
+
+        if not np.isfinite(result):
+            raise FloatingPointError("Mean is not finite")
+
+        return result
+
+    return float(dispatch(
+        "parallel_estimate_mean",
+        backend=backend,
+        python_call=python_call,
+        cpp_call=lambda: cpp_function("parallel_estimate_mean")(
+            array.tolist()
+        ),
+    ))
+
+
+def parallel_pi(
+    sample_count: int,
+    seed: int | None = None,
+    *,
+    backend: str = "auto",
+) -> float:
+    """Estimate pi using parallel Monte Carlo sampling.
+
+    backend may be "auto", "python", or "cpp".
+    """
+    sample_count = _validate_integer(sample_count, "sample_count")
+    seed = _resolve_seed(_validate_seed(seed))
+
+    def python_call() -> float:
+        rng = np.random.default_rng(seed)
+        points = rng.uniform(0.0, 1.0, size=(sample_count, 2))
+        inside = np.count_nonzero(
+            points[:, 0] ** 2 + points[:, 1] ** 2 <= 1.0
+        )
+        return float(4.0 * inside / sample_count)
+
+    return float(dispatch(
+        "parallel_estimate_pi",
+        backend=backend,
+        python_call=python_call,
+        cpp_call=lambda: cpp_function("parallel_estimate_pi")(
+            sample_count, seed
+        ),
+    ))
