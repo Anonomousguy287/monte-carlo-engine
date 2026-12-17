@@ -278,6 +278,13 @@ def test_real_cpp_backend_smoke_integration():
         geometric_brownian_motion,
     )
 
+    from montecarlo.simulation.parallel import (
+        parallel_uniform_samples,
+        parallel_normal_samples,
+        parallel_mean,
+        parallel_pi,
+    )
+
     values = np.array([1.0, 2.0, 3.0, 4.0])
     np.testing.assert_allclose(
         running_mean(values, backend="cpp"), [1.0, 1.5, 2.0, 2.5]
@@ -322,6 +329,30 @@ def test_real_cpp_backend_smoke_integration():
     )
     assert estimate.value == pytest.approx(1.5)
     assert estimate.samples == 4
+
+        # Parallel native backend
+    parallel_uniform = parallel_uniform_samples(
+        100, seed=42, backend="cpp"
+    )
+    assert parallel_uniform.shape == (100,)
+    assert np.all(np.isfinite(parallel_uniform))
+
+    parallel_normal = parallel_normal_samples(
+        100, seed=42, backend="cpp"
+    )
+    assert parallel_normal.shape == (100,)
+    assert np.all(np.isfinite(parallel_normal))
+
+    mean = parallel_mean(
+        [1.0, 2.0, 3.0, 4.0],
+        backend="cpp",
+    )
+    assert mean == pytest.approx(2.5)
+
+    pi_estimate = parallel_pi(
+        10_000, seed=42, backend="cpp"
+    )
+    assert 0.0 <= pi_estimate <= 4.0
 
 
 def test_parallel_uniform_samples_dispatches_to_cpp(monkeypatch):
