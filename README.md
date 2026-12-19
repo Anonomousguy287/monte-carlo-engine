@@ -1,14 +1,17 @@
 # Monte Carlo Engine
 
-A Python-accessible Monte Carlo simulation and optimisation library with a C++ computational backend.
+A Python-accessible Monte Carlo simulation and optimisation library with an optional C++ computational backend.
 
 Monte Carlo Engine provides tools for random sampling, statistical estimation, stochastic simulation, variance reduction and numerical optimisation. It is designed around a Python interface, with selected computational routines implemented in C++ and exposed through [pybind11](https://pybind11.readthedocs.io/).
 
 The project aims to provide a clear, reproducible and extensible foundation for Monte Carlo methods, with practical examples in engineering and finance.
 
+**Version 1.0:** This release brings together the library's current simulation, optimisation and computational functionality. It is an independent engineering and software development project intended to demonstrate numerical methods, software architecture, testing and computational implementation. Further development may extend its functionality and applications.
+
 ## Features
 
 ### Monte Carlo simulation
+
 - Random sampling from supported continuous and discrete probability distributions.
 - Reproducible simulations through configurable random seeds.
 - Statistical estimation, including sample means, variances, standard errors and confidence intervals.
@@ -19,12 +22,14 @@ The project aims to provide a clear, reproducible and extensible foundation for 
 - Parallel simulation utilities for supported workloads.
 
 ### Variance reduction
+
 - Antithetic variates for reducing estimator variance through negatively correlated samples.
 - Importance sampling and importance weighting for sampling from alternative probability distributions.
 - Control variates for improving estimation efficiency using correlated auxiliary variables.
 - Common random numbers for reducing variance when comparing simulated systems.
 
 ### Numerical optimisation
+
 - Gradient-based optimisation methods.
 - Stochastic gradient descent and Adam.
 - Derivative-free optimisation, including Nelder–Mead.
@@ -32,6 +37,7 @@ The project aims to provide a clear, reproducible and extensible foundation for 
 - Optimisation diagnostics and convergence monitoring.
 
 ### Computational backends
+
 - Python interface providing a consistent entry point to the library.
 - Optional C++ implementations for selected computational routines.
 - Automatic backend selection with `backend="auto"`.
@@ -59,7 +65,7 @@ pip install -e ".[dev]"
 
 The C++ extension requires a compatible C++ compiler, CMake and pybind11. Follow the C++ build instructions in the project documentation if you need to build or rebuild the native extension.
 
-## Quick start
+## Quick Start
 
 The public interface is Python-based. For example:
 
@@ -87,19 +93,34 @@ result = integrate(
 print(f"Estimated integral: {result}")
 ```
 
-### Selecting a backend
+### Selecting a Backend
 
 Operations with compatible native implementations accept a `backend` argument.
 
 ```python
 # Automatically select an available implementation.
-samples = uniform(100_000, backend="auto")
+samples = uniform(
+    low=0.0,
+    high=1.0,
+    size=100_000,
+    backend="auto",
+)
 
 # Explicitly use Python.
-samples = uniform(100_000, backend="python")
+samples = uniform(
+    low=0.0,
+    high=1.0,
+    size=100_000,
+    backend="python",
+)
 
 # Require the C++ implementation.
-samples = uniform(100_000, backend="cpp")
+samples = uniform(
+    low=0.0,
+    high=1.0,
+    size=100_000,
+    backend="cpp",
+)
 ```
 
 The default is `backend="auto"`. If no compatible C++ implementation is available, automatic selection uses the Python implementation. Explicitly requesting an unavailable C++ implementation raises an error rather than silently falling back.
@@ -108,32 +129,10 @@ Not every operation has a native implementation. Some functionality, particularl
 
 See [Backend Architecture](src/montecarlo/BACKEND.md) for further details.
 
-### Selecting a backend
-
-Simulation functions that support native implementations accept a `backend` argument.
-
-```python
-# Automatically use C++ when a compatible implementation is available.
-samples = uniform_samples(100_000, seed=42, backend="auto")
-
-# Explicitly use the Python implementation.
-samples = uniform_samples(100_000, seed=42, backend="python")
-
-# Require the C++ implementation.
-samples = uniform_samples(100_000, seed=42, backend="cpp")
-```
-
-The default is `backend="auto"`. If no compatible C++ implementation is available, automatic selection uses the Python implementation. Explicitly requesting an unavailable C++ implementation raises an error rather than silently falling back.
-
-Not every operation has a native implementation. Some functionality, particularly operations involving arbitrary Python callbacks, remains Python-only.
-
-See [Backend Architecture](src/montecarlo/BACKEND.md) for further details.
-
-## Project structure
+## Project Structure
 
 ```text
 monte-carlo-optimisation/
-│
 ├── README.md
 ├── LICENSE
 ├── pyproject.toml
@@ -144,41 +143,15 @@ monte-carlo-optimisation/
 │       ├── __init__.py
 │       ├── _backend.py
 │       ├── BACKEND.md
-│       │
 │       ├── _cpp/
-│       │   ├── __init__.py
-│       │   └── README.md
-│       │
 │       ├── simulation/
-│       │   ├── __init__.py
-│       │   ├── core.py
-│       │   ├── distributions.py
-│       │   ├── sampling.py
-│       │   ├── estimators.py
-│       │   ├── random_walks.py
-│       │   ├── convergence.py
-│       │   ├── variance_reduction.py
-│       │   └── parallel.py
-│       │
 │       └── optimisation/
-│           ├── __init__.py
-│           ├── base.py
-│           ├── constrained.py
-│           ├── derivative_free.py
-│           ├── diagnostics.py
-│           ├── gradient_based.py
-│           └── stochastic.py
 │
 ├── cpp/
 │   ├── CMakeLists.txt
 │   ├── bindings.cpp
 │   ├── include/
-│   │   └── montecarlo/
-│   │       ├── *.hpp
-│   │       └── README.md
 │   └── src/
-│       ├── *.cpp
-│       └── README.md
 │
 ├── tests/
 │   ├── test_backend.py
@@ -199,12 +172,11 @@ monte-carlo-optimisation/
 │
 ├── benchmarks/
 │   ├── results/
-│   │   └── backend_benchmarks.csv
 │   └── simulation/
 │       ├── README.md
 │       └── benchmark_backends.py
 │
-docs/
+├── docs/
 │   ├── architecture.md
 │   ├── theory.md
 │   └── usage.md
@@ -213,12 +185,15 @@ docs/
     └── README.md
 ```
 
-- `src/montecarlo/`: Python public API and simulation orchestration.
+Main directories:
+
+- `src/montecarlo/`: Python public API, simulation and optimisation functionality.
 - `cpp/`: C++ implementations, headers, bindings and native tests.
 - `tests/`: Python correctness and backend integration tests.
-- `examples/`: runnable examples covering simulation, optimisation, engineering and finance.
-- `benchmarks/`: performance measurement scripts and results.
-- `docs/`: project documentation, mathematical notes and design decisions.
+- `examples/`: Runnable examples covering simulation, optimisation, engineering and finance.
+- `benchmarks/`: Performance measurement scripts and results.
+- `docs/`: Project documentation, mathematical notes and design decisions.
+- `notebooks/`: Reserved for future exploratory work and visual demonstrations.
 
 ## Testing
 
@@ -254,7 +229,7 @@ Results are written to:
 benchmarks/results/backend_benchmarks.csv
 ```
 
-The benchmarks measure the public API, including Python-to-C++ binding and data-conversion overhead. Initial measurements show that the Python/NumPy implementations are faster for the workloads tested so far. The native backend is therefore not currently presented as a universal performance improvement.
+The benchmarks measure the public API, including Python-to-C++ binding and data-conversion overhead. Initial measurements show that the Python/NumPy implementations are faster for the workloads tested so far. The native backend is therefore not presented as a universal performance improvement.
 
 See the [simulation benchmark documentation](benchmarks/simulation/README.md) for methodology and results.
 
@@ -266,23 +241,22 @@ They demonstrate simulation workflows, optimisation methods and practical applic
 
 ## Documentation
 
-The project documentation provides further information about the library's design, mathematical foundations, and usage. It is organised into three main areas:
+The project documentation provides further information about the library's design, mathematical foundations and usage.
 
-- **[Architecture](docs/architecture.md):** Explains the project structure, design decisions, backend integration, and C++ build process.
-- **[Mathematical Theory](docs/theory.md):** Introduces the mathematical foundations behind the implemented simulation, estimation, variance reduction, stochastic process, and optimisation methods.
-- **[Usage Guide](docs/usage.md):** Covers installation, basic usage, backend selection, and available examples.
+- **[Architecture](docs/architecture.md):** Explains the project structure, design decisions, backend integration and C++ build process.
+- **[Mathematical Theory](docs/theory.md):** Introduces the mathematical foundations behind the implemented simulation, estimation, variance reduction, stochastic process and optimisation methods.
+- **[Usage Guide](docs/usage.md):** Covers installation, basic usage, backend selection and available examples.
+- **[Backend Architecture](src/montecarlo/BACKEND.md):** Describes Python/C++ integration and native backend support.
 
-These documents provide an introduction to the corresponding areas of the project, with more detailed technical explanations and practical demonstrations available throughout the source code, examples, and notebooks.
-
-## Current limitations
+## Current Limitations
 
 - Native C++ support is available for selected operations, not the entire library.
 - Operations requiring arbitrary Python callbacks remain Python-based.
 - Python and C++ random-number generators may produce different sequences even when given the same seed.
 - Performance depends on workload size, implementation details, data conversion and hardware.
-- The library is still developing its broader numerical validation and documentation.
+- The application examples are introductory demonstrations rather than production-level financial or engineering models.
 
-## Future development
+## Future Development
 
 Potential areas for further development include:
 
@@ -294,7 +268,7 @@ Potential areas for further development include:
 - Developing interactive Jupyter notebooks and educational demonstrations.
 - Improving documentation and benchmark coverage.
 
-## Project philosophy
+## Project Philosophy
 
 The project prioritises correctness, reproducibility, clear interfaces and maintainable implementations.
 
@@ -306,4 +280,4 @@ See the repository licence for terms of use.
 
 ## Acknowledgements
 
-AI tools were used to assist with drafting and refining parts of the project's documentation. Technical content, implementation decisions, and project development remain the responsibility of the author.
+AI tools were used to assist with drafting and refining parts of the project's documentation. Technical content, implementation decisions and project development remain the responsibility of the author.
