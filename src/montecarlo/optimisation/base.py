@@ -1,12 +1,3 @@
-
-"""
-Shared foundations for optimisation algorithms.
-
-This module provides common objective evaluation, configuration,
-convergence criteria, result structures, and interfaces used by
-the optimisation modules.
-"""
-
 from __future__ import annotations
 
 from abc import ABC, abstractmethod

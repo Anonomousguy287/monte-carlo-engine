@@ -1,4 +1,3 @@
-
 from statistics import NormalDist
 from typing import Callable
 from numbers import Integral

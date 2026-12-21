@@ -1,4 +1,3 @@
-
 from __future__ import annotations
 
 from typing import Callable, Sequence
@@ -14,10 +13,7 @@ from .base import (
 
 GradientFunction = Callable[[Array], Array]
 
-
-# ---------------------------------------------------------------------
 # Shared validation helpers
-# ---------------------------------------------------------------------
 
 def _validate_vector(x: Array, name: str = "x") -> Array:
     """Return a validated, finite, one-dimensional float array."""
@@ -110,10 +106,7 @@ def _validate_result(result: OptimisationResult) -> None:
             "Optimisation result has a non-finite objective."
         )
 
-
-# ---------------------------------------------------------------------
 # Numerical gradient calculation
-# ---------------------------------------------------------------------
 
 def numerical_gradient(
     objective: ObjectiveFunction,
@@ -152,10 +145,7 @@ def numerical_gradient(
 
     return gradient
 
-
-# ---------------------------------------------------------------------
 # Gradient checking
-# ---------------------------------------------------------------------
 
 def check_gradient(
     objective: ObjectiveFunction,
@@ -216,10 +206,7 @@ def check_gradient(
         "passed": bool(relative_error <= tolerance),
     }
 
-
-# ---------------------------------------------------------------------
 # Convergence analysis
-# ---------------------------------------------------------------------
 
 def convergence_rate(history: Sequence[float]) -> dict:
     """
@@ -300,10 +287,7 @@ def compare_convergence(
 
     return comparisons
 
-
-# ---------------------------------------------------------------------
 # Constraint violation tracking
-# ---------------------------------------------------------------------
 
 def constraint_violation(
     x: Array,
@@ -370,10 +354,7 @@ def constraint_violation(
         "feasible": bool(maximum_violation <= tolerance),
     }
 
-
-# ---------------------------------------------------------------------
 # Iteration count comparison
-# ---------------------------------------------------------------------
 
 def compare_iterations(
     results: Sequence[OptimisationResult],
@@ -394,10 +375,7 @@ def compare_iterations(
 
     return comparisons
 
-
-# ---------------------------------------------------------------------
 # Function evaluation tracking
-# ---------------------------------------------------------------------
 
 class FunctionEvaluationCounter:
     """
@@ -422,10 +400,7 @@ class FunctionEvaluationCounter:
         """Reset the evaluation counter."""
         self.count = 0
 
-
-# ---------------------------------------------------------------------
 # Sensitivity to initial conditions
-# ---------------------------------------------------------------------
 
 def analyse_initial_conditions(
     optimiser_factory: Callable[[], object],
@@ -465,10 +440,7 @@ def analyse_initial_conditions(
 
     return results
 
-
-# ---------------------------------------------------------------------
 # Sensitivity to hyperparameters
-# ---------------------------------------------------------------------
 
 def analyse_hyperparameters(
     optimiser_factory: Callable[[float], object],
@@ -513,10 +485,7 @@ def analyse_hyperparameters(
 
     return results
 
-
-# ---------------------------------------------------------------------
 # Numerical stability
-# ---------------------------------------------------------------------
 
 def check_numerical_stability(values: Array) -> dict:
     """
@@ -558,10 +527,7 @@ def check_numerical_stability(values: Array) -> dict:
         "maximum_absolute_value": maximum_absolute,
     }
 
-
-# ---------------------------------------------------------------------
 # Comparison with SciPy
-# ---------------------------------------------------------------------
 
 def compare_with_scipy(
     objective: ObjectiveFunction,

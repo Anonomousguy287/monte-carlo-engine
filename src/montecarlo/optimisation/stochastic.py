@@ -1,6 +1,3 @@
-
-"""Stochastic optimisation methods for noisy objectives and uncertain systems."""
-
 from __future__ import annotations
 
 from typing import Callable, Sequence
@@ -19,10 +16,7 @@ from .derivative_free import BayesianOptimisation
 StochasticObjective = Callable[[Array, np.random.Generator], float]
 GradientFunction = Callable[[Array], Array]
 
-
-# ---------------------------------------------------------------------------
 # Validation and objective evaluation
-# ---------------------------------------------------------------------------
 
 def _validate_samples(samples: int) -> int:
     """Validate and return a positive integer sample count."""
@@ -282,10 +276,7 @@ def _validate_config(config: OptimisationConfig | None) -> OptimisationConfig:
 def _rng_from_config(config: OptimisationConfig) -> np.random.Generator:
     return np.random.default_rng(config.seed)
 
-
-# ---------------------------------------------------------------------------
 # Stochastic approximation and gradient methods
-# ---------------------------------------------------------------------------
 
 class StochasticApproximation(Optimiser):
     """Stochastic approximation using finite differences and diminishing steps."""
@@ -478,10 +469,7 @@ class NoisyStochasticGradientDescent(Optimiser):
             },
         )
 
-
-# ---------------------------------------------------------------------------
 # Sample Average Approximation
-# ---------------------------------------------------------------------------
 
 class SampleAverageApproximation(Optimiser):
     """Optimise a fixed sample-average approximation of a stochastic objective."""
@@ -539,10 +527,7 @@ class SampleAverageApproximation(Optimiser):
             },
         )
 
-
-# ---------------------------------------------------------------------------
 # Ranking, selection and response surfaces
-# ---------------------------------------------------------------------------
 
 def ranking_and_selection(
     candidates: Sequence[Array],
@@ -667,9 +652,7 @@ class ResponseSurfaceMethodology:
             raise FloatingPointError("Response surface produced non-finite predictions.")
         return predictions
 
-# ---------------------------------------------------------------------------
 # Evolutionary optimisation with noisy fitness
-# ---------------------------------------------------------------------------
 
 class NoisyEvolutionaryOptimisation(Optimiser):
     """A simple elitist evolutionary optimiser for noisy objective functions."""
@@ -818,10 +801,7 @@ class NoisyEvolutionaryOptimisation(Optimiser):
             },
         )
 
-
-# ---------------------------------------------------------------------------
 # Common random numbers and variance reduction
-# ---------------------------------------------------------------------------
 
 def compare_with_common_random_numbers(
     objective: StochasticObjective,
@@ -1023,9 +1003,7 @@ class VarianceReducedStochasticGradientDescent(Optimiser):
             },
         )
 
-# ---------------------------------------------------------------------------
 # Risk-sensitive and uncertainty-aware optimisation
-# ---------------------------------------------------------------------------
 
 class RobustOptimisation(Optimiser):
     """Minimise mean performance plus a penalty for outcome variability."""
@@ -1200,11 +1178,7 @@ class OptimisationUnderUncertainty(Optimiser):
             },
         )
 
-
-# ---------------------------------------------------------------------------
 # Bayesian optimisation for stochastic simulation objectives
-# ---------------------------------------------------------------------------
-
 
 class BayesianOptimisationOfSimulation:
     """Apply Bayesian optimisation to a seeded sample-average objective."""

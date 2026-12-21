@@ -1,11 +1,4 @@
-
-"""
-Public API for the optimisation package.
-
-Exports shared optimisation foundations, gradient-based methods,
-derivative-free methods, constrained optimisation, stochastic
-optimisation, and diagnostic utilities.
-"""
+"""Public API for the optimisation package."""
 
 from .base import (
     Array,

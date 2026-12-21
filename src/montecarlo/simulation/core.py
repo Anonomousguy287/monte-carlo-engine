@@ -1,6 +1,3 @@
-
-"""Shared infrastructure for Monte Carlo simulations."""
-
 from collections.abc import Iterator
 from dataclasses import dataclass
 import math

@@ -1,21 +1,3 @@
-
-"""Parallel execution utilities for Monte Carlo simulations.
-
-Supports batch execution, multithreading, multiprocessing, independent
-random-number streams, and native C++ parallel operations.
-
-For process-based execution, functions passed to workers must be picklable.
-In scripts using the spawn start method, protect the entry point with:
-
-    if __name__ == "__main__":
-        ...
-
-The existing callback-based functions use Python execution modes:
-"serial", "thread", and "process".
-
-Native operations support backend="auto", "python", and "cpp".
-"""
-
 import os
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from numbers import Integral, Real

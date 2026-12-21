@@ -1,13 +1,3 @@
-"""Basic Monte Carlo estimators.
-
-The module provides IID Monte Carlo estimators for means, variances,
-probabilities and integrals, plus a batch-updatable mean accumulator.
-
-Confidence intervals for means and integrals use a normal approximation.
-The variance interval uses a plug-in asymptotic standard error and is also
-an approximation. Probability estimates use the Wilson score interval.
-"""
-
 from dataclasses import dataclass
 from statistics import NormalDist
 from typing import Callable

@@ -1,6 +1,3 @@
-
-"""Continuous and discrete probability distributions with optional C++ acceleration."""
-
 import math
 from abc import ABC, abstractmethod
 from numbers import Integral

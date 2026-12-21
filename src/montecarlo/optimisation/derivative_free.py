@@ -1,11 +1,3 @@
-
-"""
-Derivative-free optimisation algorithms.
-
-Provides optimisation methods that do not require objective
-function derivatives.
-"""
-
 from __future__ import annotations
 
 from typing import Callable
@@ -37,10 +29,7 @@ __all__ = [
     "CMAES",
 ]
 
-
-# ---------------------------------------------------------------------
 # Shared validation and result utilities
-# ---------------------------------------------------------------------
 
 def _positive_integer(value: int, name: str, minimum: int = 1) -> int:
     if (
@@ -187,10 +176,7 @@ def _validate_bounded_initial(
 
     return x
 
-
-# ---------------------------------------------------------------------
 # Random Search
-# ---------------------------------------------------------------------
 
 class RandomSearch(Optimiser):
     """Randomly samples candidate solutions within specified bounds."""
@@ -237,10 +223,7 @@ class RandomSearch(Optimiser):
             history, "Random search completed.",
         )
 
-
-# ---------------------------------------------------------------------
 # Grid Search
-# ---------------------------------------------------------------------
 
 class GridSearch(Optimiser):
     """Evaluates a regular grid of candidate solutions."""
@@ -284,10 +267,7 @@ class GridSearch(Optimiser):
             history, "Grid search completed.",
         )
 
-
-# ---------------------------------------------------------------------
 # Nelder-Mead
-# ---------------------------------------------------------------------
 
 class NelderMead(Optimiser):
     """Nelder-Mead simplex optimisation."""
@@ -397,10 +377,7 @@ class NelderMead(Optimiser):
             history, "Maximum iterations reached.",
         )
 
-
-# ---------------------------------------------------------------------
 # Simulated Annealing
-# ---------------------------------------------------------------------
 
 class SimulatedAnnealing(Optimiser):
     """Temperature-controlled stochastic optimisation."""
@@ -471,10 +448,7 @@ class SimulatedAnnealing(Optimiser):
             history, "Maximum iterations reached.",
         )
 
-
-# ---------------------------------------------------------------------
 # Differential Evolution
-# ---------------------------------------------------------------------
 
 class DifferentialEvolution(Optimiser):
     """Population-based Differential Evolution."""
@@ -553,10 +527,7 @@ class DifferentialEvolution(Optimiser):
             history, "Maximum iterations reached.",
         )
 
-
-# ---------------------------------------------------------------------
 # Particle Swarm Optimisation
-# ---------------------------------------------------------------------
 
 class ParticleSwarmOptimisation(Optimiser):
     """Particle Swarm Optimisation."""
@@ -644,10 +615,7 @@ class ParticleSwarmOptimisation(Optimiser):
             history, "Maximum iterations reached.",
         )
 
-
-# ---------------------------------------------------------------------
 # Genetic Algorithm
-# ---------------------------------------------------------------------
 
 class GeneticAlgorithm(Optimiser):
     """Basic real-valued Genetic Algorithm."""
@@ -749,10 +717,7 @@ class GeneticAlgorithm(Optimiser):
             history, "Maximum iterations reached.",
         )
 
-
-# ---------------------------------------------------------------------
 # Powell's Method and scalar line search
-# ---------------------------------------------------------------------
 
 def minimize_scalar_along_direction(
     objective: ObjectiveFunction,
@@ -840,10 +805,7 @@ class PowellMethod(Optimiser):
             history, "Maximum iterations reached.",
         )
 
-
-# ---------------------------------------------------------------------
 # Pattern Search
-# ---------------------------------------------------------------------
 
 class PatternSearch(Optimiser):
     """Pattern Search derivative-free optimisation."""
@@ -899,10 +861,7 @@ class PatternSearch(Optimiser):
             history, "Maximum iterations reached.",
         )
 
-
-# ---------------------------------------------------------------------
 # Hooke-Jeeves Search
-# ---------------------------------------------------------------------
 
 class HookeJeeves(Optimiser):
     """Hooke-Jeeves pattern search."""
@@ -967,10 +926,7 @@ class HookeJeeves(Optimiser):
             history, "Maximum iterations reached.",
         )
 
-
-# ---------------------------------------------------------------------
 # Bayesian Optimisation
-# ---------------------------------------------------------------------
 
 class BayesianOptimisation(Optimiser):
     """NumPy-only Gaussian Process Bayesian optimisation."""
@@ -1087,10 +1043,7 @@ class BayesianOptimisation(Optimiser):
             history, "Bayesian optimisation completed.",
         )
 
-
-# ---------------------------------------------------------------------
 # CMA-ES
-# ---------------------------------------------------------------------
 
 class CMAES(Optimiser):
     """

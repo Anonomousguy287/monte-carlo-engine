@@ -1,6 +1,3 @@
-
-"""Sampling algorithms implemented by this project."""
-
 from collections.abc import Callable, Sequence
 from math import prod
 from numbers import Integral

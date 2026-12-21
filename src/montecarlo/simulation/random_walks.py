@@ -1,6 +1,3 @@
-
-"""Random walks, Brownian motion, diffusion and stochastic processes."""
-
 from collections.abc import Callable
 
 import numpy as np

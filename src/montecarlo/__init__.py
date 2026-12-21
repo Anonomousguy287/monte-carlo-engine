@@ -1,6 +1,4 @@
-"""
-Monte Carlo simulation and optimisation package.
-"""
+"""Monte Carlo simulation and optimisation package."""
 
 # Package version
 __version__ = "0.1.0"

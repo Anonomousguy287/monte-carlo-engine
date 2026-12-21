@@ -1,6 +1,3 @@
-
-"""Convergence diagnostics and statistical analysis for Monte Carlo simulations."""
-
 from collections.abc import Mapping, Sequence
 
 import numpy as np

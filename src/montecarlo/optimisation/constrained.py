@@ -1,20 +1,3 @@
-"""
-Constrained optimisation algorithms.
-
-Provides methods for minimising objective functions subject to
-equality constraints, inequality constraints and parameter bounds.
-
-Constraint conventions
-----------------------
-Inequality constraints: g(x) <= 0
-Equality constraints:   h(x) = 0
-
-Dependencies
-------------
-- Python standard library
-- NumPy
-"""
-
 from __future__ import annotations
 
 from typing import Callable, Sequence
