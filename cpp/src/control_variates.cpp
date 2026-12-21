@@ -1,4 +1,3 @@
-
 #include "montecarlo/control_variates.hpp"
 
 #include <cmath>

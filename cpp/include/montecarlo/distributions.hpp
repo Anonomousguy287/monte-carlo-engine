@@ -1,7 +1,17 @@
 #pragma once
 
+/**
+ * @file distributions.hpp
+ * @brief Probability density, cumulative distribution, and moment functions.
+ *
+ * Provides analytical distribution calculations for the continuous and
+ * discrete distributions implemented by the C++ backend. The CDF functions
+ * for discrete distributions use P(X <= value).
+ */
+
 namespace montecarlo {
 
+/// The first four standard moments reported by the distribution helpers.
 struct DistributionMoments {
     double mean;
     double variance;
@@ -9,6 +19,7 @@ struct DistributionMoments {
     double excess_kurtosis;
 };
 
+// Continuous distribution functions: density, CDF, and theoretical moments.
 double uniform_pdf(double x, double lower, double upper);
 double uniform_cdf(double x, double lower, double upper);
 DistributionMoments uniform_moments(double lower, double upper);
@@ -46,6 +57,7 @@ double student_t_cdf(double x, double degrees_of_freedom);
 DistributionMoments student_t_moments(double degrees_of_freedom);
 
 // Discrete distributions: CDFs return P(X <= value).
+// Discrete distribution functions. CDFs include the supplied value.
 double binomial_pmf(unsigned int successes, unsigned int trials, double probability);
 double binomial_cdf(unsigned int successes, unsigned int trials, double probability);
 DistributionMoments binomial_moments(unsigned int trials, double probability);
@@ -54,4 +66,4 @@ double poisson_pmf(unsigned int events, double rate);
 double poisson_cdf(unsigned int events, double rate);
 DistributionMoments poisson_moments(double rate);
 
-} // namespace montecarlo
+}

@@ -1,4 +1,3 @@
-
 #include "montecarlo/random.hpp"
 
 #include <cmath>

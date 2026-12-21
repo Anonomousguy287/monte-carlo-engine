@@ -1,5 +1,13 @@
 #pragma once
 
+/**
+ * @file estimators.hpp
+ * @brief Monte Carlo estimators and summary calculations.
+ *
+ * Includes integration, expected-value and event-probability estimates,
+ * descriptive statistics, confidence intervals, and sequential estimation.
+ */
+
 #include "montecarlo/random.hpp"
 
 #include <cstddef>
@@ -9,11 +17,13 @@
 
 namespace montecarlo {
 
+/// Lower and upper bounds of a confidence interval.
 struct ConfidenceInterval {
     double lower;
     double upper;
 };
 
+/// Result and stopping information from sequential estimation.
 struct SequentialEstimate {
     double estimate;
     double standard_error;
@@ -22,6 +32,7 @@ struct SequentialEstimate {
     bool converged;
 };
 
+// Basic Monte Carlo estimates and numerical integration.
 double estimate_mean(const std::vector<double>& values);
 double estimate_pi(std::size_t samples, std::uint64_t seed);
 
@@ -41,6 +52,7 @@ double estimate_multidimensional_integral(
     std::uint64_t seed
 );
 
+// Estimates and uncertainty summaries calculated from observed values.
 double estimate_expected_value(const std::vector<double>& sampled_values);
 double estimate_probability_of_event(const std::vector<bool>& outcomes);
 
@@ -52,6 +64,7 @@ ConfidenceInterval estimate_confidence_interval(
     double z_score
 );
 
+// Relationships, weighted summaries, quantiles, and batch means.
 double estimate_covariance(
     const std::vector<double>& first,
     const std::vector<double>& second
@@ -71,6 +84,8 @@ std::vector<double> estimate_batch_means(
     std::size_t batch_size
 );
 
+/// Sample in batches until the target interval half-width is reached or
+/// maximum_samples is exhausted.
 SequentialEstimate estimate_sequentially(
     const std::function<double(RandomNumberGenerator&)>& sampler,
     double target_half_width,

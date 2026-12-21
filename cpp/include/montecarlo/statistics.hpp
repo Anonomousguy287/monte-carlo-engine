@@ -1,11 +1,20 @@
 #pragma once
 
+/**
+ * @file statistics.hpp
+ * @brief Batch and online descriptive statistics.
+ *
+ * Provides an accumulator for updating summary statistics as observations
+ * arrive, alongside functions that calculate statistics from stored samples.
+ */
+
 #include <cstddef>
 #include <utility>
 #include <vector>
 
 namespace montecarlo {
 
+/// Incrementally maintains moments without storing the observations.
 class OnlineStatistics {
 public:
     OnlineStatistics() = default;
@@ -14,7 +23,8 @@ public:
 
     std::size_t count() const noexcept;
     double mean() const;
-    double population_variance() const;
+    // Batch statistics calculated from a vector of observations.
+double population_variance() const;
     double sample_variance() const;
     double sample_standard_deviation() const;
     double standard_error() const;
@@ -34,6 +44,7 @@ double sample_variance(const std::vector<double>& values);
 double sample_standard_deviation(const std::vector<double>& values);
 double standard_error(const std::vector<double>& values);
 
+/// Return the lower and upper bounds using the supplied normal z-score.
 std::pair<double, double> confidence_interval(
     const std::vector<double>& values,
     double z_score

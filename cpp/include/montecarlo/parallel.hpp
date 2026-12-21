@@ -1,5 +1,14 @@
-
 #pragma once
+
+/**
+ * @file parallel.hpp
+ * @brief Thread-pool and parallel execution utilities.
+ *
+ * Provides work partitioning, parallel loops, batches, maps, reductions,
+ * random-number-aware execution, and higher-level parallel sampling helpers.
+ * Callables passed to parallel operations may run concurrently and must
+ * handle shared state safely.
+ */
 
 #include <cstddef>
 #include <cstdint>
@@ -68,12 +77,11 @@ void submit_and_wait(
     wait_for_all(futures);
 }
 
-} // namespace detail
+}
 
-// -----------------------------------------------------------------------------
 // Configuration and work ranges
-// -----------------------------------------------------------------------------
 
+/// Controls worker count, work chunking, and random seed for parallel helpers.
 struct ParallelOptions {
     // Zero selects the available hardware thread count, with a minimum of one.
     std::size_t thread_count = 0;
@@ -85,6 +93,7 @@ struct ParallelOptions {
     std::uint64_t seed = 0;
 };
 
+/// Half-open interval [begin, end) assigned to one unit of work.
 struct WorkRange {
     std::size_t begin = 0;
     std::size_t end = 0;
@@ -120,10 +129,9 @@ std::uint64_t derive_seed(
     std::uint64_t stream_id
 ) noexcept;
 
-// -----------------------------------------------------------------------------
 // Thread pool
-// -----------------------------------------------------------------------------
 
+/// Fixed-size worker pool that executes submitted tasks and returns futures.
 class ThreadPool {
 public:
     explicit ThreadPool(std::size_t thread_count = 0);
@@ -190,13 +198,12 @@ private:
     bool stopping_ = false;
 };
 
-// -----------------------------------------------------------------------------
 // Parallel for
-// -----------------------------------------------------------------------------
 
 // Execute a function once for every index.
 // The supplied function may be called concurrently, so it must be
 // thread-safe when it accesses shared state.
+/// Execute an index-based callable over the range [0, item_count).
 template <typename Function>
 void parallel_for(
     ThreadPool& pool,
@@ -262,6 +269,7 @@ void parallel_for(
 // Each chunk receives its own random engine.
 // Streams are tied to chunk indices rather than worker threads.
 // Therefore, scheduling does not change the generated sequence.
+/// Execute index-based work with a deterministic random engine per chunk.
 template <typename Function>
 void parallel_for_rng(
     ThreadPool& pool,
@@ -341,6 +349,7 @@ void parallel_for_rng(
 // Execute one function per contiguous batch.
 // Each batch receives a distinct deterministic random engine.
 // The supplied function may be called concurrently.
+/// Execute one callable per contiguous chunk, with a chunk-specific RNG.
 template <typename Function>
 void parallel_batches(
     ThreadPool& pool,
@@ -419,6 +428,7 @@ void parallel_batches(
 
 // Apply a function to every index and return results in input-index order.
 // The supplied function may be called concurrently.
+/// Map indices in parallel and return results in original index order.
 template <typename Function>
 auto parallel_map(
     std::size_t item_count,
@@ -474,6 +484,7 @@ template <
     typename MapFunction,
     typename CombineFunction
 >
+/// Reduce chunk-local results, combining partials in chunk order.
 Value parallel_reduce(
     std::size_t item_count,
     Value initial_value,

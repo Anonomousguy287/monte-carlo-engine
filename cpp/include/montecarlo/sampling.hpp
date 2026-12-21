@@ -1,5 +1,15 @@
 #pragma once
 
+/**
+ * @file sampling.hpp
+ * @brief Random sampling routines for common and user-defined distributions.
+ *
+ * Includes continuous and discrete sampling, inverse-transform and rejection
+ * sampling, sampling without replacement, weighted and stratified sampling,
+ * and multivariate normal sampling. Overloads accepting a generator continue
+ * its current random stream; seed-based overloads initialise their own stream.
+ */
+
 #include "montecarlo/random.hpp"
 
 #include <cstddef>
@@ -11,7 +21,7 @@
 
 namespace montecarlo {
 
-// Uniform sampling
+// Uniform sampling over [lower, upper].
 
 std::vector<double> uniform_samples(
     std::size_t count,
@@ -27,7 +37,7 @@ std::vector<double> uniform_samples(
     std::uint64_t seed
 );
 
-// Normal sampling using Box-Muller
+// Normal sampling using the Box-Muller transform.
 
 std::vector<double> normal_samples(
     std::size_t count,
@@ -43,7 +53,7 @@ std::vector<double> normal_samples(
     std::uint64_t seed
 );
 
-// Exponential sampling
+// Exponential sampling parameterised by its rate.
 
 std::vector<double> exponential_samples(
     std::size_t count,
@@ -57,7 +67,7 @@ std::vector<double> exponential_samples(
     std::uint64_t seed
 );
 
-// Existing discrete distribution sampling
+// Discrete binomial and Poisson sampling.
 
 std::vector<std::uint64_t> binomial_samples(
     std::size_t count,
@@ -89,6 +99,7 @@ std::vector<double> inverse_transform_samples(
 
 // Sampling without replacement
 
+/// Select distinct elements from population without replacement.
 template <typename T>
 std::vector<T> sample_without_replacement(
     const std::vector<T>& population,
@@ -113,6 +124,7 @@ std::vector<T> sample_without_replacement(
 // Generic batch sampling.
 // The sampler is called once for every requested sample.
 
+/// Invoke sampler count times and collect the returned values.
 template <typename Sampler>
 auto batch_samples(
     std::size_t count,
@@ -153,6 +165,7 @@ std::vector<std::vector<double>> multidimensional_uniform_samples(
 // density must be non-negative and no greater than max_density
 // throughout the requested interval.
 
+/// Generate samples by rejection using density as the acceptance function.
 std::vector<double> rejection_samples(
     std::size_t count,
     double lower,
@@ -166,6 +179,7 @@ std::vector<double> rejection_samples(
 // Each weight must be finite and non-negative.
 // At least one weight must be positive.
 
+/// Draw indices with replacement in proportion to their weights.
 std::vector<std::size_t> weighted_sample_indices(
     const std::vector<double>& weights,
     std::size_t sample_size,
@@ -198,6 +212,8 @@ std::vector<double> stratified_samples(
 // Multivariate normal sampling.
 // The covariance matrix must be symmetric and positive-definite.
 
+/// Draw vectors from a multivariate normal distribution.
+/// The covariance matrix must match mean dimensions and be positive-definite.
 std::vector<std::vector<double>> multivariate_normal_samples(
     std::size_t count,
     const std::vector<double>& mean,

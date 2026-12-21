@@ -1,4 +1,3 @@
-
 #include "montecarlo/variance_reduction.hpp"
 
 #include "montecarlo/random.hpp"

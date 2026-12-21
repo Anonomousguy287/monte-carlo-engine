@@ -1,5 +1,12 @@
-
 #pragma once
+
+/**
+ * @file random.hpp
+ * @brief Seedable random-number generation and stream management.
+ *
+ * Wraps the Mersenne Twister 64-bit engine with convenience sampling
+ * operations, serialisable engine state, and deterministic derived streams.
+ */
 
 #include <algorithm>
 #include <cstddef>
@@ -10,6 +17,7 @@
 
 namespace montecarlo {
 
+/// Seedable wrapper around std::mt19937_64 with sampling convenience methods.
 class RandomNumberGenerator {
 public:
     using result_type = std::mt19937_64::result_type;
@@ -68,11 +76,13 @@ private:
     std::mt19937_64 generator_;
 };
 
+/// Derive a deterministic seed for a stream identified by stream_id.
 std::uint64_t derive_stream_seed(
     std::uint64_t master_seed,
     std::uint64_t stream_id
 ) noexcept;
 
+/// Creates reproducible random streams from one master seed.
 class RandomStreamManager {
 public:
     explicit RandomStreamManager(std::uint64_t master_seed);

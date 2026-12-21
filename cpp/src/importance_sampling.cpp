@@ -1,4 +1,3 @@
-
 #include "montecarlo/importance_sampling.hpp"
 
 #include <cmath>
