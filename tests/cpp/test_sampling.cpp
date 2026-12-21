@@ -1,3 +1,5 @@
+"""Tests for sampling methods."""
+
 #include "montecarlo/sampling.hpp"
 
 #include <gtest/gtest.h>

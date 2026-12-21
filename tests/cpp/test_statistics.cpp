@@ -1,3 +1,5 @@
+"""Tests for statistics methods."""
+
 #include "montecarlo/statistics.hpp"
 
 #include <gtest/gtest.h>

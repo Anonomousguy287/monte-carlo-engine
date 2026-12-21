@@ -1,3 +1,4 @@
+"""Tests for control variates algorithms."""
 
 #include <gtest/gtest.h>
 

@@ -29,7 +29,6 @@ from montecarlo.simulation.distributions import (
     _regularized_gamma_q_cf,
 )
 
-
 # Base classes and shared sampling behaviour
 
 def test_distribution_base_is_abstract():
@@ -111,7 +110,6 @@ def test_univariate_distribution_sample_support(distribution):
         assert np.all(samples >= 0)
         assert np.all(samples == np.floor(samples))
 
-
 # Uniform
 
 def test_uniform_pdf_cdf_and_moments():
@@ -135,7 +133,6 @@ def test_uniform_rejects_invalid_parameters(low, high):
 def test_uniform_supports_tuple_sample_size():
     samples = Uniform().sample((2, 3), rng=np.random.default_rng(1))
     assert samples.shape == (2, 3)
-
 
 # Normal
 
@@ -162,7 +159,6 @@ def test_normal_pdf_is_symmetric():
     np.testing.assert_allclose(dist.pdf([-2, -1, 0, 1, 2]),
                                dist.pdf([2, 1, 0, -1, -2]))
 
-
 # Exponential
 
 def test_exponential_pdf_cdf_and_moments():
@@ -177,7 +173,6 @@ def test_exponential_pdf_cdf_and_moments():
 def test_exponential_rejects_invalid_scale(scale):
     with pytest.raises(ValueError):
         Exponential(scale)
-
 
 # Gamma and Beta
 
@@ -223,7 +218,6 @@ def test_beta_cdf_is_monotonic_and_bounded():
     values = Beta(2.5, 4.0).cdf(np.linspace(0, 1, 51))
     assert np.all(np.diff(values) >= -1e-12)
     assert np.all((values >= 0) & (values <= 1))
-
 
 # Lognormal, Weibull, Chi-squared, and Student's t
 
@@ -295,7 +289,6 @@ def test_students_t_rejects_invalid_degrees_of_freedom(df):
     with pytest.raises(ValueError):
         StudentsT(df)
 
-
 # Multivariate normal
 
 def test_multivariate_normal_pdf_and_moments():
@@ -333,7 +326,6 @@ def test_multivariate_normal_cdf_is_explicitly_unimplemented():
     dist = MultivariateNormal([0.0], [[1.0]])
     with pytest.raises(NotImplementedError):
         dist.cdf(0.0)
-
 
 # Discrete distributions
 
@@ -384,7 +376,6 @@ def test_poisson_rejects_invalid_rate(lam):
 def test_poisson_pmf_is_zero_for_negative_and_noninteger_values():
     dist = Poisson(2.0)
     np.testing.assert_allclose(dist.pmf([-1, 1.5]), [0, 0])
-
 
 # Empirical and Gaussian KDE distributions
 
@@ -449,7 +440,6 @@ def test_kde_rejects_invalid_explicit_bandwidth(bandwidth):
 def test_kde_rejects_too_few_data_points():
     with pytest.raises(ValueError):
         GaussianKDE(np.array([1.0]))
-
 
 # Numerical helper functions
 

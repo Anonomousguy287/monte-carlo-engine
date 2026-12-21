@@ -40,7 +40,6 @@ def uniform_sampler():
 def normal_sampler():
     return lambda n, rng: rng.standard_normal(n)
 
-
 # Estimate value object
 
 def test_estimate_stores_fields():
@@ -49,7 +48,6 @@ def test_estimate_stores_fields():
     assert result.standard_error == 0.1
     assert result.confidence_interval == (1.8, 2.2)
     assert result.samples == 100
-
 
 # Shared validation and confidence intervals
 
@@ -87,7 +85,6 @@ def test_interval_rejects_invalid_standard_error():
         with pytest.raises(ValueError):
             _interval(1.0, se, 0.95)
 
-
 # Wilson interval
 
 def test_wilson_interval_is_bounded():
@@ -119,7 +116,6 @@ def test_wilson_interval_rejects_invalid_counts(successes, samples):
     with pytest.raises(ValueError):
         _wilson_interval(successes, samples, 0.95)
 
-
 # Observation validation
 
 def test_check_observations_converts_integer_values_to_float():
@@ -149,7 +145,6 @@ def test_check_observations_rejects_complex_values():
 def test_check_observations_rejects_non_numeric_values():
     with pytest.raises(ValueError, match="numeric"):
         _check_observations(np.array(["one", "two"]), 2, "test")
-
 
 # Summary statistics
 
@@ -196,7 +191,6 @@ def test_summarise_rejects_invalid_confidence():
     with pytest.raises(ValueError):
         _summarise(np.array([1.0, 2.0]), confidence=1.0)
 
-
 # Mean estimation
 
 def test_estimate_mean_of_standard_normal(normal_sampler):
@@ -238,7 +232,6 @@ def test_estimate_mean_rejects_invalid_confidence():
         estimate_mean(lambda x: x, lambda n, rng: rng.random(n),
                       100, confidence=1.0)
 
-
 # Variance estimation
 
 def test_estimate_variance_of_standard_normal(normal_sampler):
@@ -271,7 +264,6 @@ def test_estimate_variance_rejects_complex_output():
     with pytest.raises(ValueError):
         estimate_variance(lambda x: x + 1j,
                           lambda n, rng: rng.random(n), 100)
-
 
 # Probability estimation
 
@@ -346,7 +338,6 @@ def test_probability_rejects_complex_event_values():
             10,
         )
 
-
 # One-dimensional integration
 
 def test_integrate_x_squared():
@@ -378,7 +369,6 @@ def test_integrate_rejects_invalid_bounds(lower, upper):
 def test_integrate_rejects_complex_bounds():
     with pytest.raises(ValueError):
         integrate(lambda x: x, 0 + 1j, 1, samples=100)
-
 
 # Multidimensional integration
 
@@ -457,7 +447,6 @@ def test_integrate_box_rejects_volume_overflow():
             [-1e200, -1e200], [1e200, 1e200],
             samples=10,
         )
-
 
 # SequentialMean / Welford accumulator
 

@@ -1,3 +1,4 @@
+"""Tests for derivative free algorithms."""
 
 import numpy as np
 import pytest
@@ -22,11 +23,7 @@ from montecarlo.optimisation.derivative_free import (
     minimize_scalar_along_direction,
 )
 
-
-# ============================================================
 # Shared test utilities
-# ============================================================
-
 
 def quadratic(x):
     x = np.asarray(x, dtype=float)
@@ -85,11 +82,7 @@ def assert_within_bounds(x, bounds):
     assert np.all(x >= np.asarray(lower))
     assert np.all(x <= np.asarray(upper))
 
-
-# ============================================================
 # Shared validation utilities
-# ============================================================
-
 
 class TestSharedUtilities:
 
@@ -152,11 +145,7 @@ class TestSharedUtilities:
         with pytest.raises(ValueError):
             optimiser.minimise()
 
-
-# ============================================================
 # Random Search
-# ============================================================
-
 
 class TestRandomSearch:
 
@@ -223,11 +212,7 @@ class TestRandomSearch:
 
         assert_valid_result(result)
 
-
-# ============================================================
 # Grid Search
-# ============================================================
-
 
 class TestGridSearch:
 
@@ -285,11 +270,7 @@ class TestGridSearch:
                 points_per_dimension=points,
             )
 
-
-# ============================================================
 # Nelder-Mead
-# ============================================================
-
 
 class TestNelderMead:
 
@@ -353,11 +334,7 @@ class TestNelderMead:
         with pytest.raises(ValueError):
             NelderMead(quadratic, sigma=1.0)
 
-
-# ============================================================
 # Simulated Annealing
-# ============================================================
-
 
 class TestSimulatedAnnealing:
 
@@ -437,11 +414,7 @@ class TestSimulatedAnnealing:
                 step_size=0.0,
             )
 
-
-# ============================================================
 # Differential Evolution
-# ============================================================
-
 
 class TestDifferentialEvolution:
 
@@ -526,11 +499,7 @@ class TestDifferentialEvolution:
                 crossover=1.5,
             )
 
-
-# ============================================================
 # Particle Swarm Optimisation
-# ============================================================
-
 
 class TestParticleSwarmOptimisation:
 
@@ -610,11 +579,7 @@ class TestParticleSwarmOptimisation:
                 cognitive=np.nan,
             )
 
-
-# ============================================================
 # Genetic Algorithm
-# ============================================================
-
 
 class TestGeneticAlgorithm:
 
@@ -698,11 +663,7 @@ class TestGeneticAlgorithm:
                 mutation_scale=-0.1,
             )
 
-
-# ============================================================
 # Powell's Method
-# ============================================================
-
 
 class TestPowellMethod:
 
@@ -754,11 +715,7 @@ class TestPowellMethod:
         assert len(result.history) > 0
         assert all(np.isfinite(result.history))
 
-
-# ============================================================
 # Scalar line search
-# ============================================================
-
 
 class TestMinimiseScalarAlongDirection:
 
@@ -811,11 +768,7 @@ class TestMinimiseScalarAlongDirection:
                 np.array([0.0, 0.0]),
             )
 
-
-# ============================================================
 # Pattern Search
-# ============================================================
-
 
 class TestPatternSearch:
 
@@ -877,11 +830,7 @@ class TestPatternSearch:
         with pytest.raises(ValueError):
             PatternSearch(quadratic, reduction=1.0)
 
-
-# ============================================================
 # Hooke-Jeeves Search
-# ============================================================
-
 
 class TestHookeJeeves:
 
@@ -943,11 +892,7 @@ class TestHookeJeeves:
         with pytest.raises(ValueError):
             HookeJeeves(quadratic, reduction=1.0)
 
-
-# ============================================================
 # Bayesian Optimisation
-# ============================================================
-
 
 class TestBayesianOptimisation:
 
@@ -1059,11 +1004,7 @@ class TestBayesianOptimisation:
                 candidate_count=0,
             )
 
-
-# ============================================================
 # Covariance Matrix Adaptation Evolution Strategy
-# ============================================================
-
 
 class TestCMAES:
 
@@ -1141,11 +1082,7 @@ class TestCMAES:
                 np.array([np.nan, 1.0])
             )
 
-
-# ============================================================
 # Cross-algorithm consistency
-# ============================================================
-
 
 class TestDerivativeFreeConsistency:
 

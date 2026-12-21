@@ -1,10 +1,4 @@
-
-"""
-Tests for constrained optimisation algorithms.
-
-Run with:
-    pytest tests/optimisation/test_constrained.py -v
-"""
+"""Tests for constrained optimisation algorithms."""
 
 import numpy as np
 import pytest

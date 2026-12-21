@@ -1,10 +1,4 @@
-
-"""
-Tests for shared optimisation foundations.
-
-Run with:
-    pytest tests/optimisation/test_base.py -v
-"""
+"""Tests for shared optimisation foundations."""
 
 from abc import ABC
 from dataclasses import FrozenInstanceError

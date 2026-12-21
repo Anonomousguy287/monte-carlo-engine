@@ -1,3 +1,4 @@
+"""Tests for random walks."""
 
 #include "montecarlo/random_walks.hpp"
 

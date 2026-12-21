@@ -1,3 +1,5 @@
+"""Tests for parralel algorithms."""
+
 #include "montecarlo/parallel.hpp"
 
 #include <gtest/gtest.h>
@@ -439,4 +441,4 @@ TEST(ParallelRngTests, ResultsDoNotDependOnWorkerScheduling) {
     EXPECT_EQ(first, second);
 }
 
-} // namespace
+}

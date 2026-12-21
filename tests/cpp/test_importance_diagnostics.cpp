@@ -1,3 +1,5 @@
+"""Tests for importance diagnostics algorithms."""
+
 #include <gtest/gtest.h>
 
 #include <cmath>

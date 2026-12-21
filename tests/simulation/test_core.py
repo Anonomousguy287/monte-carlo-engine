@@ -9,9 +9,7 @@ from montecarlo.simulation.core import (
     iter_batches,
 )
 
-
 # SimulationConfig
-
 
 def test_config_default_values():
     config = SimulationConfig()
@@ -96,9 +94,7 @@ def test_config_accepts_numpy_integer_values():
     assert config.seed == 7
     assert config.batch_size == 10
 
-
 # SimulationContext
-
 
 def test_context_owns_numpy_generator():
     context = SimulationContext(seed=42)
@@ -208,9 +204,7 @@ def test_context_rejects_non_integer_seed(seed):
     with pytest.raises(TypeError, match="seed must be an integer"):
         SimulationContext(seed=seed)
 
-
 # iter_batches
-
 
 def test_iter_batches_splits_evenly():
     batches = list(iter_batches(total_samples=12, batch_size=4))

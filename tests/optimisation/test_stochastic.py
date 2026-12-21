@@ -1,3 +1,4 @@
+"""Tests for Stochastic algorithms."""
 
 import numpy as np
 import pytest

@@ -1,3 +1,5 @@
+"""Tests for convergence algorithms."""
+
 #include "montecarlo/convergence.hpp"
 
 #include <gtest/gtest.h>

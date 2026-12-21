@@ -1,3 +1,4 @@
+"""Tests for random file methods."""
 
 #include "montecarlo/random.hpp"
 
