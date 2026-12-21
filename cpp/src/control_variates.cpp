@@ -1,3 +1,10 @@
+/**
+ * @file control_variates.cpp
+ * @brief Control-variate estimation using supplied control observations and a known control mean.
+ *
+ * Implementation details for the declarations in the corresponding public header.
+ */
+
 #include "montecarlo/control_variates.hpp"
 
 #include <cmath>

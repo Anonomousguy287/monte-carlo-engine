@@ -1,3 +1,10 @@
+/**
+ * @file sampling.cpp
+ * @brief Sampling routines for common distributions and multidimensional random variables.
+ *
+ * Implementation details for the declarations in the corresponding public header.
+ */
+
 #include "montecarlo/sampling.hpp"
 
 #include <algorithm>

@@ -1,3 +1,10 @@
+/**
+ * @file statistics.cpp
+ * @brief Batch and online descriptive statistics, including variance and confidence intervals.
+ *
+ * Implementation details for the declarations in the corresponding public header.
+ */
+
 #include "montecarlo/statistics.hpp"
 
 #include <algorithm>

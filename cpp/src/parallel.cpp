@@ -1,3 +1,10 @@
+/**
+ * @file parallel.cpp
+ * @brief Thread-pool execution, work partitioning, parallel sampling, and parallel estimators.
+ *
+ * Implementation details for the declarations in the corresponding public header.
+ */
+
 #include "montecarlo/parallel.hpp"
 
 #include <algorithm>
@@ -122,11 +129,7 @@ std::uint64_t derive_seed(
 
     return value ^ (value >> 31U);
 }
-
-// -----------------------------------------------------------------------------
 // Thread pool
-// -----------------------------------------------------------------------------
-
 ThreadPool::ThreadPool(std::size_t thread_count) {
     const std::size_t resolved_count =
         resolve_thread_count(thread_count);
@@ -202,11 +205,7 @@ void ThreadPool::worker_loop() {
         task();
     }
 }
-
-// -----------------------------------------------------------------------------
 // Parallel random sampling
-// -----------------------------------------------------------------------------
-
 std::vector<double> parallel_uniform_samples(
     std::size_t count,
     std::uint64_t seed,
@@ -302,11 +301,7 @@ std::vector<double> parallel_normal_samples(
 
     return values;
 }
-
-// -----------------------------------------------------------------------------
 // Parallel estimators
-// -----------------------------------------------------------------------------
-
 double parallel_estimate_mean(
     const std::vector<double>& values,
     const ParallelOptions& options

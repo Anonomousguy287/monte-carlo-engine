@@ -1,3 +1,10 @@
+/**
+ * @file distributions.cpp
+ * @brief Probability density, cumulative distribution, and moment calculations for supported distributions.
+ *
+ * Implementation details for the declarations in the corresponding public header.
+ */
+
 #include "montecarlo/distributions.hpp"
 
 #include <algorithm>
