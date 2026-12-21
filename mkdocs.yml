@@ -1,0 +1,62 @@
+site_name: Monte Carlo Engine
+site_description: Monte Carlo simulation and numerical optimisation library
+site_author: Project Documentation
+
+repo_name: Monte Carlo Engine
+# Add your repository URL here when ready:
+# repo_url: https://github.com/your-account/your-repository
+
+theme:
+  name: material
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.top
+    - navigation.indexes
+    - content.code.copy
+    - search.suggest
+    - search.highlight
+  palette:
+    - scheme: default
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - scheme: slate
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+
+plugins:
+  - search
+  - mkdocstrings:
+      handlers:
+        python:
+          paths:
+            - src
+          options:
+            docstring_style: google
+            show_source: false
+            show_root_heading: true
+            show_signature_annotations: true
+            members_order: source
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - tables
+  - pymdownx.details
+  - pymdownx.superfences
+  - pymdownx.arithmatex:
+      generic: true
+  - toc:
+      permalink: true
+
+nav:
+  - Home: index.md
+  - User Guide:
+      - Usage: usage.md
+  - Concepts:
+      - Theory: theory.md
+      - Architecture: architecture.md
+  - API Reference:
+      - Overview: api/index.md
