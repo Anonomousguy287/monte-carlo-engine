@@ -137,7 +137,8 @@ Not every operation currently has a native C++ implementation. Operations withou
 
 The C++ extension must be built and available for native execution. Additionally, C++ execution is not guaranteed to be faster for every workload. Performance depends on the operation, workload size, and associated data conversion overhead.
 
-For a detailed explanation of backend integration and native operation support, see [Backend Design](../src/montecarlo/BACKEND.md).
+For backend implementation details, see the
+[Backend Design](backend.md) documentation.
 
 ## 5. Examples and Applications
 

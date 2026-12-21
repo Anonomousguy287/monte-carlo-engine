@@ -34,3 +34,6 @@ Thumbs.db
 
 # Windows metadata files
 *:Zone.Identifier
+
+# mkdocs docuemnation folder
+site/

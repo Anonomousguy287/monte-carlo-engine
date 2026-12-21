@@ -56,7 +56,8 @@ nav:
   - User Guide:
       - Usage: usage.md
   - Concepts:
-      - Theory: theory.md
       - Architecture: architecture.md
-  - API Reference:
-      - Overview: api/index.md
+      - Backend Design: backend.md
+      - Mathematical Theory: theory.md
+  # - API Reference:
+  #     - Overview: api/index.md
