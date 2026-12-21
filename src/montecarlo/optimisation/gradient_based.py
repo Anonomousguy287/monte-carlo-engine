@@ -1,15 +1,3 @@
-
-"""Gradient-based optimisation algorithms.
-
-Includes first-order, stochastic, adaptive and quasi-Newton optimisers.
-
-All optimisers minimise a finite scalar-valued objective function.
-Gradients and Hessians are calculated numerically unless an algorithm
-receives a sample-gradient callback.
-
-The implementation is NumPy-only. SciPy is not required.
-"""
-
 from __future__ import annotations
 
 from typing import Callable
