@@ -53,13 +53,58 @@ markdown_extensions:
 
 nav:
   - Home: index.md
+
   - User Guide:
       - Usage: usage.md
+
   - Concepts:
       - Theory: theory.md
       - Architecture: architecture.md
       - Backend Design: backend.md
+
+  - Simulation:
+      - Overview: simulation/index.md
+      - Core: simulation/core.md
+      - Estimators: simulation/estimators.md
+      - Distributions: simulation/distributions.md
+      - Sampling: simulation/sampling.md
+      - Variance Reduction: simulation/variance-reduction.md
+      - Convergence: simulation/convergence.md
+      - Random Walks: simulation/random-walks.md
+      - Parallel: simulation/parallel.md
+
+  - Optimisation:
+      - Overview: optimisation/index.md
+      - Base: optimisation/base.md
+      - Gradient-based: optimisation/gradient-based.md
+      - Derivative-free: optimisation/derivative-free.md
+      - Constrained: optimisation/constrained.md
+      - Stochastic: optimisation/stochastic.md
+      - Diagnostics: optimisation/diagnostics.md
+
+  - Testing:
+      - Overview: testing/index.md
+
+  - API Reference:
+      - Overview: api/index.md
+      - Backend Utilities: api/backend.md
+
   - C++ Reference:
-      - Generating Documentation: cpp.md
-  # - API Reference:
-  #     - Overview: api/index.md
+      - Overview: cpp-reference/index.md
+      - Random Number Generation: cpp-reference/random.md
+      - Sampling: cpp-reference/sampling.md
+      - Estimators: cpp-reference/estimators.md
+      - Distributions: cpp-reference/distributions.md
+      - Statistics: cpp-reference/statistics.md
+      - Variance Reduction: cpp-reference/variance-reduction.md
+      - Convergence: cpp-reference/convergence.md
+      - Parallel Execution: cpp-reference/parallel.md
+      - Stochastic Processes: cpp-reference/random-walks.md
+      - Numerical Utilities: cpp-reference/numerical-utils.md
+      - Python Bindings: cpp-reference/bindings.md
+      - Build and Test: cpp-reference/build-and-test.md
+
+  - Development:
+      - Doxygen Documentation: cpp.md
+      - Development Guide: development.md
+
