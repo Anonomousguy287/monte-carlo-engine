@@ -272,7 +272,7 @@ Potential areas for further development include:
 
 The project prioritises correctness, reproducibility, clear interfaces and maintainable implementations.
 
-New functionality should be supported by appropriate tests and, where useful, runnable examples or benchmarks. Native implementations should complement the Python API rather than introduce unnecessary duplication or complexity.
+New functionality should be supported by appropriate tests and, where useful, runnable examples or benchmarks. Native implementations should complement the Python API rather than introducing unnecessary duplication or complexity.
 
 ## Licence
 
