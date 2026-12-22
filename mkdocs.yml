@@ -56,8 +56,10 @@ nav:
   - User Guide:
       - Usage: usage.md
   - Concepts:
+      - Theory: theory.md
       - Architecture: architecture.md
       - Backend Design: backend.md
-      - Mathematical Theory: theory.md
+  - C++ Reference:
+      - Generating Documentation: cpp.md
   # - API Reference:
   #     - Overview: api/index.md
