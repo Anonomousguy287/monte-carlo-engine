@@ -188,6 +188,20 @@ The C++ backend is optional, and the library remains usable without a compiled e
 
 For further details, see [`BACKEND.md`](BACKEND.md).
 
+## Limitations and Scope
+
+The library provides a collection of simulation and optimisation methods, but not every operation has a native C++ implementation.
+
+Current limitations include:
+
+- **Partial native coverage:** The C++ backend supports selected simulation and statistical operations. Optimisation remains implemented in Python.
+- **Different random-number generators:** Python and C++ backends do not produce identical random sequences, even when given the same seed.
+- **Performance variability:** Native execution is not guaranteed to outperform NumPy-based Python implementations.
+- **Numerical considerations:** Simulation and optimisation results depend on algorithm assumptions, numerical precision, input conditions and convergence behaviour.
+- **Application scope:** Included examples demonstrate individual techniques and are not intended to replace specialised production-grade financial or engineering software.
+
+These limitations reflect the current scope of the library and may change as additional functionality is developed.
+
 ## Basic Usage
 
 The package exposes its supported functionality through the `montecarlo` Python interface.
