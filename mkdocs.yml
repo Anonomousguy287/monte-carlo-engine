@@ -125,3 +125,5 @@ nav:
       - Doxygen Documentation: cpp.md
       - Development Guide: development.md
       - Documentation Guide: documentation-guide.md
+      
+  - Notebooks: notebooks/README.md

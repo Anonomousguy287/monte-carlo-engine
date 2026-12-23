@@ -50,4 +50,4 @@ Where appropriate, validate promising solutions using additional objective evalu
 
 ## API reference
 
-For complete class and function signatures, parameter descriptions, validation rules, return information, exceptions and usage examples, see the [Python optimisation API reference](../api/python/).
+For complete class and function signatures, parameter descriptions, validation rules, return information, exceptions and usage examples, see the [Python optimisation API reference](../api/python/index.md).

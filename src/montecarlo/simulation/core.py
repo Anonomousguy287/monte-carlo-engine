@@ -16,13 +16,26 @@ def _validate_integer(value: int, name: str, minimum: int = 1) -> None:
 
 @dataclass(frozen=True)
 class SimulationConfig:
-    """Configuration shared by Monte Carlo simulation routines.
+    """Store common settings for a Monte Carlo simulation run.
+
+    The configuration is immutable after construction. Simulation routines
+    can use it to obtain a consistent sample count, random seed, confidence
+    level and optional batch size.
 
     Attributes:
-        samples: Total number of samples to generate.
-        seed: Optional random seed for reproducibility.
-        confidence: Confidence level used for statistical intervals.
-        batch_size: Optional number of samples per processing batch.
+        samples: Total number of samples requested. Must be a positive integer.
+        seed: Optional non-negative integer seed. ``None`` requests entropy
+            from NumPy when a random-number generator is created.
+        confidence: Confidence level for statistical intervals, strictly
+            between zero and one.
+        batch_size: Optional positive number of samples per processing batch.
+            ``None`` leaves batching to the calling routine.
+
+    Raises:
+        TypeError: If an integer-valued setting is not an integer or is a
+            boolean.
+        ValueError: If an integer setting is below its minimum, or if
+            ``confidence`` is non-finite or outside the open interval (0, 1).
     """
 
     samples: int = 100_000
@@ -46,10 +59,29 @@ class SimulationConfig:
 
 
 class SimulationContext:
-    """Manage random-number generation for a simulation.
+    """Own a NumPy random generator and manage related random streams.
 
-    A context owns its own NumPy Generator. Child contexts receive
-    independent random streams derived from the parent's SeedSequence.
+    Each context creates a ``numpy.random.Generator`` backed by a
+    ``SeedSequence``. Calling :meth:`spawn` derives child seed sequences from
+    that sequence, giving each child its own independent random stream.
+
+    Args:
+        seed: Optional non-negative integer seed. Supplying the same seed
+            reproduces the same initial stream and child-stream sequence.
+
+    Attributes:
+        rng: The NumPy ``Generator`` owned by this context. Its state advances
+            as random values are drawn.
+
+    Notes:
+        Reproducibility depends on using the same seed, the same sequence of
+        random operations and compatible NumPy behaviour. Child streams are
+        independent streams derived through ``SeedSequence.spawn``; they are
+        not copies of the parent's current generator state.
+
+    Raises:
+        TypeError: If ``seed`` is not an integer or is a boolean.
+        ValueError: If ``seed`` is negative.
     """
 
     def __init__(self, seed: int | None = None) -> None:
@@ -64,14 +96,43 @@ class SimulationContext:
         cls,
         seed_sequence: np.random.SeedSequence,
     ) -> "SimulationContext":
-        """Create a context from an existing SeedSequence."""
+        """Construct a context using an existing NumPy seed sequence.
+
+        This internal constructor is used by :meth:`spawn` so child contexts
+        can use the child ``SeedSequence`` objects produced by NumPy directly.
+
+        Args:
+            seed_sequence: Seed sequence that will initialise the new
+                context's generator.
+
+        Returns:
+            A context owning a generator initialised from ``seed_sequence``.
+        """
         context = cls.__new__(cls)
         context._seed_sequence = seed_sequence
         context.rng = np.random.default_rng(seed_sequence)
         return context
 
     def spawn(self, count: int) -> list["SimulationContext"]:
-        """Create independent child simulation contexts."""
+        """Spawn independent child contexts from this context's seed sequence.
+
+        Args:
+            count: Number of child contexts to create. Must be a positive
+                integer; booleans are not accepted.
+
+        Returns:
+            A list containing ``count`` child contexts, each with its own
+            NumPy generator and child seed sequence.
+
+        Raises:
+            TypeError: If ``count`` is not an integer or is a boolean.
+            ValueError: If ``count`` is less than one.
+
+        Notes:
+            Spawning advances the parent ``SeedSequence``'s child-spawning
+            state. Repeated calls therefore produce distinct child streams,
+            even when the same count is requested.
+        """
         _validate_integer(count, "count")
         child_sequences = self._seed_sequence.spawn(count)
 
@@ -85,17 +146,31 @@ def iter_batches(
     total_samples: int,
     batch_size: int,
 ) -> Iterator[slice]:
-    """Generate slices describing consecutive simulation batches.
+    """Yield slices that partition a workload into consecutive batches.
 
-    The final batch may contain fewer samples than batch_size.
-    A total_samples value of zero returns no batches.
+    The slices are half-open intervals and cover the range from zero up to,
+    but not including, ``total_samples``. The final slice may be smaller than
+    ``batch_size``. If ``total_samples`` is zero, the iterator yields no
+    slices.
+
+    Args:
+        total_samples: Total number of items to process. Must be a
+            non-negative integer; booleans are not accepted.
+        batch_size: Maximum number of items represented by each slice. Must
+            be a positive integer; booleans are not accepted.
+
+    Yields:
+        Consecutive ``slice`` objects suitable for indexing a sequence or
+        array.
+
+    Raises:
+        TypeError: If either argument is not an integer or is a boolean.
+        ValueError: If ``total_samples`` is negative or ``batch_size`` is
+            less than one.
 
     Example:
-        total_samples=10, batch_size=4
-
-        slice(0, 4)
-        slice(4, 8)
-        slice(8, 10)
+        For ``total_samples=10`` and ``batch_size=4``, the yielded slices are
+        ``slice(0, 4)``, ``slice(4, 8)`` and ``slice(8, 10)``.
     """
     _validate_integer(total_samples, "total_samples", minimum=0)
     _validate_integer(batch_size, "batch_size")

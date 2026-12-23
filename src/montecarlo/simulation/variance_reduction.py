@@ -137,6 +137,45 @@ def estimate_antithetic_uniform(
     *,
     backend: str = "auto",
 ):
+    """Estimate an expectation using antithetic uniform variates.
+
+        Uniform draws are generated in complementary pairs ``u`` and ``1 - u``.
+        The supplied transform maps these uniforms to the input domain, and the
+        function is evaluated on both members of each pair. The returned estimate
+        is based on the pair averages, so its standard error is calculated across
+        pairs rather than individual evaluations.
+
+        Args:
+            function: Vectorised callable evaluated on transformed samples. It
+                must return one real value per input sample.
+            transform: Callable mapping uniform samples in ``[0, 1)`` to the
+                desired input domain. It must return one real value per input.
+            samples: Total number of function evaluations. Must be an even
+                integer of at least two.
+            seed (int | None): Optional seed for the random-number generator.
+                The native implementation requires an integer seed in the
+                unsigned 64-bit range.
+            confidence: Confidence level for the normal-approximation interval,
+                strictly between zero and one.
+            backend: Backend selection: ``"auto"``, ``"python"`` or ``"cpp"``.
+
+        :returns: Estimate of the expectation, with standard error and a
+            normal-approximation confidence interval computed from pair averages.
+        :rtype: ~montecarlo.simulation.estimators.Estimate
+
+        Raises:
+            ValueError: If the sample count is invalid or odd, the confidence
+                level is invalid, or generated samples and function outputs have
+                invalid shapes or values.
+            TypeError: If ``function`` or ``transform`` is not callable.
+            NotImplementedError: If the requested native implementation is
+                unavailable or cannot accept the supplied seed.
+            FloatingPointError: If pair averages contain non-finite values.
+
+        Notes:
+            Antithetic variates reduce variance when paired evaluations are
+            negatively correlated. They are not guaranteed to improve precision
+            for every function and transformation."""
     validate_backend(backend)
 
     samples = _validate_samples(samples)
@@ -242,6 +281,53 @@ def estimate_control_variates(
     *,
     backend: str = "auto",
 ):
+    """Estimate an expectation using a control variate.
+
+        The function is evaluated alongside a correlated control function whose
+        expectation is known. The estimator adjusts each function observation by
+        subtracting a scaled deviation of the control observation from its known
+        mean. The adjustment coefficient is estimated from the pilot sample when
+        ``pilot_samples`` is supplied, or from the main sample otherwise.
+
+        Args:
+            function: Vectorised callable whose expectation is being estimated.
+                It must return one real value per draw.
+            control: Vectorised control callable evaluated on the same draws as
+                ``function``.
+            control_mean: Known expectation of the control function. Must be a
+                finite real scalar.
+            sampler: Callable accepting ``(samples, rng)`` and returning draws
+                for both functions.
+            samples: Number of observations in the main estimation sample. Must
+                be an integer of at least two.
+            pilot_samples (int | None): Optional number of independent pilot
+                observations used to estimate the control coefficient. Must be
+                an integer of at least two when provided.
+            seed (int | None): Optional seed for the NumPy random-number generator.
+            confidence: Confidence level for the normal-approximation interval,
+                strictly between zero and one.
+            backend: Backend selection for estimating the control coefficient:
+                ``"auto"``, ``"python"`` or ``"cpp"``.
+
+        :returns: Control-variate-adjusted estimate, standard error and a
+            normal-approximation confidence interval.
+        :rtype: ~montecarlo.simulation.estimators.Estimate
+
+        Raises:
+            TypeError: If ``function``, ``control`` or ``sampler`` is not callable.
+            ValueError: If the sample counts, known control mean, confidence
+                level, sampled values or control values are invalid.
+            NotImplementedError: If the requested native coefficient estimator
+                is unavailable.
+            FloatingPointError: If the coefficient or adjusted observations
+                cannot be represented as finite values.
+
+        Notes:
+            A useful control variate should be correlated with the quantity being
+            estimated and have a known expectation. Poorly correlated controls
+            may provide little variance reduction. When no pilot sample is used,
+            the coefficient is estimated from the same observations used in the
+            adjusted estimate."""
     validate_backend(backend)
 
     if not all(
@@ -362,6 +448,52 @@ def estimate_importance_sampling(
     *,
     backend: str = "auto",
 ):
+    """Estimate an expectation using importance sampling.
+
+        Samples are drawn from a proposal distribution, then weighted by the
+        ratio of the target density to the proposal density. The supplied
+        ``sampler`` must generate draws from the proposal distribution, and the
+        density callables must evaluate the corresponding densities at those
+        draws.
+
+        Args:
+            function: Vectorised callable whose target expectation is being
+                estimated. It must return one real value per draw.
+            target_pdf: Callable evaluating the target probability density at
+                the supplied draws.
+            proposal_pdf: Callable evaluating the proposal probability density
+                at the supplied draws.
+            sampler: Callable accepting ``(samples, rng)`` and drawing from the
+                proposal distribution.
+            samples: Number of proposal draws. Must be an integer of at least
+                two.
+            seed (int | None): Optional seed for the NumPy random-number generator.
+            confidence: Confidence level for the normal-approximation interval,
+                strictly between zero and one.
+            backend: Backend selection for importance-weight calculation:
+                ``"auto"``, ``"python"`` or ``"cpp"``.
+
+        :returns: Weighted estimate, standard error and a normal-approximation
+            confidence interval.
+        :rtype: ~montecarlo.simulation.estimators.Estimate
+
+        Raises:
+            TypeError: If any supplied function or sampler is not callable.
+            ValueError: If the sample count or confidence level is invalid,
+                density values are negative, output arrays have invalid shapes
+                or values, or the proposal density is zero where the target
+                density is positive.
+            NotImplementedError: If the requested native weight calculation is
+                unavailable.
+            FloatingPointError: If importance weights or weighted observations
+                contain non-finite values.
+
+        Notes:
+            The proposal distribution must cover the support of the target
+            wherever the integrand contributes. Large or highly variable weights
+            can make the estimator unstable. The returned uncertainty estimate
+            is based on the observed weighted values and a normal approximation;
+            it does not guarantee reliable coverage for heavy-tailed weights."""
     validate_backend(backend)
 
     if not all(

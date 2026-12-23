@@ -102,7 +102,24 @@ def spawn_generators(
     streams: int,
     seed: int | None = None,
 ) -> list[np.random.Generator]:
-    """Create independent reproducible random-number generators."""
+    """Create independent NumPy random-number generators.
+
+A parent ``SeedSequence`` spawns one child sequence per requested stream.
+Each child sequence is used to initialise a separate ``numpy.random.Generator``.
+Providing the same seed and stream count reproduces the same collection of
+generator streams.
+
+Args:
+    streams: Number of generators to create. Must be a positive integer.
+    seed: Optional non-negative integer seed. If ``None``, NumPy obtains
+        entropy for the parent seed sequence.
+
+Returns:
+    list[numpy.random.Generator]: Independent generators, one per stream.
+
+Raises:
+    TypeError: If ``streams`` or a supplied ``seed`` is not an integer.
+    ValueError: If ``streams`` is less than one or ``seed`` is negative."""
     streams = _validate_integer(streams, "streams")
     seed = _validate_seed(seed)
 
@@ -156,12 +173,40 @@ def batch_simulation(
     backend: str = "serial",
     seed: int | None = None,
 ) -> list[Any]:
-    """Run a simulation function over independent batches.
+    """Run a simulation callback over independently seeded batches.
 
-    The simulation function must accept function(batch_samples, rng).
+The callback must accept ``function(batch_samples, rng)``, where ``rng`` is
+a NumPy random-number generator. Each batch receives its own generator,
+derived from the parent seed sequence. Results are returned in batch order.
 
-    backend must be "serial", "thread", or "process".
-    """
+The final batch may contain fewer samples than ``batch_size``. Serial,
+thread and process execution use the same batch partition and derived
+batch seeds, although callback behaviour and external state can still
+affect reproducibility.
+
+Args:
+    function: Callable receiving the batch sample count and its generator.
+    total_samples: Total number of samples to process. Must be positive.
+    batch_size: Maximum number of samples in each batch. Must be positive.
+    workers: Maximum number of worker threads or processes. If ``None``,
+        the available CPU count is used for parallel execution.
+    backend: Execution mode: ``"serial"``, ``"thread"`` or ``"process"``.
+    seed: Optional non-negative seed used to derive independent batch seeds.
+
+Returns:
+    list[Any]: One callback result per batch, in submission order.
+
+Raises:
+    TypeError: If integer arguments are not integers or ``function`` is
+        not callable.
+    ValueError: If sample counts, batch size, workers, seed or backend
+        are invalid.
+    Exception: Exceptions raised by the callback are propagated from
+        the corresponding future in parallel execution.
+
+Notes:
+    Process execution requires the callback and its arguments to be
+    serialisable by the multiprocessing environment."""
     total_samples = _validate_integer(
         total_samples, "total_samples", minimum=1
     )
@@ -285,10 +330,45 @@ def parallel_estimate_mean(
     confidence: float = 0.95,
     backend: str = "process",
 ) -> Estimate:
-    """Estimate E[function(X)] using Python parallel execution.
+    """Estimate the expectation of a function using independent workers.
 
-    backend must be "serial", "thread", or "process".
-    """
+Each worker calls ``estimate_mean`` with its own independently derived
+seed and assigned portion of the total sample count. Worker estimates
+are combined using pooled sample variance, including both within-worker
+and between-worker variation.
+
+This callback-based estimator is implemented in Python. Its ``backend``
+selects serial, thread or process execution; it does not select the
+optional native C++ backend.
+
+Args:
+    function: Vectorised function evaluated on samples produced by
+        ``sampler``. It must return one output per sampled input.
+    sampler: Callable accepting a sample count and a NumPy generator,
+        returning the sampled inputs.
+    total_samples: Total number of observations. Must be at least two.
+    workers: Maximum number of workers. If ``None``, one worker is used
+        for serial execution or the available CPU count for parallel
+        execution. The effective worker count cannot exceed half the
+        total sample count.
+    seed: Optional non-negative seed used to derive worker seeds.
+    confidence: Confidence level strictly between zero and one.
+    backend: Execution mode: ``"serial"``, ``"thread"`` or ``"process"``.
+
+Returns:
+    Estimate: Combined estimate, standard error, normal-approximation
+        confidence interval and total sample count.
+
+Raises:
+    TypeError: If ``total_samples``, ``workers`` or ``seed`` has an
+        invalid integer type, or either callback is not callable.
+    ValueError: If the sample count, confidence level, seed or backend
+        is invalid, or the pooled sample variance cannot be formed.
+    FloatingPointError: If the pooled sample variance is invalid.
+
+Notes:
+    Process execution requires ``function`` and ``sampler`` to be
+    serialisable. The confidence interval uses a normal approximation."""
     total_samples = _validate_integer(
         total_samples, "total_samples", minimum=2
     )
@@ -361,10 +441,28 @@ def parallel_uniform_samples(
     *,
     backend: str = "auto",
 ) -> np.ndarray:
-    """Generate uniform [0, 1) samples using the parallel backend.
+    """Generate uniform random samples on the interval [0, 1).
 
-    backend may be "auto", "python", or "cpp".
-    """
+The selected backend performs the sampling operation. ``"auto"`` uses
+the native implementation when available and compatible, otherwise it
+uses Python. ``"python"`` forces the Python implementation, while
+``"cpp"`` requires the native implementation.
+
+Args:
+    count: Number of samples to generate. Must be a positive integer.
+    seed: Optional non-negative seed. If ``None``, a seed is generated
+        from NumPy entropy before dispatch.
+
+Returns:
+    numpy.ndarray: One-dimensional array containing ``count`` finite
+        samples in the interval [0, 1).
+
+Raises:
+    TypeError: If ``count`` or a supplied ``seed`` is not an integer.
+    ValueError: If ``count`` is less than one, ``seed`` is negative,
+        or the selected native operation returns invalid samples.
+    RuntimeError: If ``backend="cpp"`` is requested but the native
+        implementation is unavailable."""
     count = _validate_integer(count, "count")
     seed = _resolve_seed(_validate_seed(seed))
 
@@ -393,10 +491,29 @@ def parallel_normal_samples(
     *,
     backend: str = "auto",
 ) -> np.ndarray:
-    """Generate normal samples using the parallel backend.
+    """Generate normally distributed random samples.
 
-    backend may be "auto", "python", or "cpp".
-    """
+Samples follow a normal distribution with the specified mean and
+standard deviation. The selected backend controls whether the Python
+or compatible native implementation performs the operation.
+
+Args:
+    count: Number of samples to generate. Must be a positive integer.
+    mean: Finite location parameter of the normal distribution.
+    standard_deviation: Finite, non-negative scale parameter.
+    seed: Optional non-negative seed. If ``None``, a seed is generated
+        from NumPy entropy before dispatch.
+    backend: Backend selection: ``"auto"``, ``"python"`` or ``"cpp"``.
+
+Returns:
+    numpy.ndarray: One-dimensional array containing ``count`` samples.
+
+Raises:
+    TypeError: If ``count`` or a supplied ``seed`` is not an integer.
+    ValueError: If a parameter is invalid or the selected native
+        operation returns invalid samples.
+    RuntimeError: If ``backend="cpp"`` is requested but the native
+        implementation is unavailable."""
     count = _validate_integer(count, "count")
     mean = _validate_finite_real(mean, "mean")
     standard_deviation = _validate_finite_real(
@@ -431,11 +548,26 @@ def parallel_mean(
     *,
     backend: str = "auto",
 ) -> float:
-    """Calculate the mean of an existing array using the parallel backend.
+    """Calculate the arithmetic mean of an existing one-dimensional array.
 
-    This is the array-based native estimator. The existing
-    parallel_estimate_mean() remains the callback-based Python estimator.
-    """
+This is an array-based operation and is distinct from
+``parallel_estimate_mean``, which estimates an expectation by sampling
+through callbacks. The selected backend controls execution of the
+array mean operation.
+
+Args:
+    values: Non-empty one-dimensional array-like input containing
+        finite numeric values.
+    backend: Backend selection: ``"auto"``, ``"python"`` or ``"cpp"``.
+
+Returns:
+    float: Arithmetic mean of the input values.
+
+Raises:
+    ValueError: If ``values`` is empty, not one-dimensional, contains
+        non-finite values, or the computed result is non-finite.
+    RuntimeError: If ``backend="cpp"`` is requested but the native
+        implementation is unavailable."""
     array = np.asarray(values, dtype=float)
 
     if array.ndim != 1:
@@ -476,10 +608,31 @@ def parallel_pi(
     *,
     backend: str = "auto",
 ) -> float:
-    """Estimate pi using parallel Monte Carlo sampling.
+    """Estimate pi using Monte Carlo sampling in the unit square.
 
-    backend may be "auto", "python", or "cpp".
-    """
+Uniform points are generated in the square [0, 1) x [0, 1). The fraction
+that fall inside the quarter unit circle is multiplied by four to
+produce the estimate. The selected backend controls the implementation.
+
+Args:
+    sample_count: Number of random points to generate. Must be positive.
+    seed: Optional non-negative seed. If ``None``, a seed is generated
+        from NumPy entropy before dispatch.
+    backend: Backend selection: ``"auto"``, ``"python"`` or ``"cpp"``.
+
+Returns:
+    float: Monte Carlo estimate of pi.
+
+Raises:
+    TypeError: If ``sample_count`` or a supplied ``seed`` is not an integer.
+    ValueError: If ``sample_count`` is invalid or the returned estimate
+        is non-finite or outside the possible interval [0, 4].
+    RuntimeError: If ``backend="cpp"`` is requested but the native
+        implementation is unavailable.
+
+Notes:
+    The estimate has Monte Carlo sampling error and typically becomes
+    more precise as the sample count increases."""
     sample_count = _validate_integer(sample_count, "sample_count")
     seed = _resolve_seed(_validate_seed(seed))
 

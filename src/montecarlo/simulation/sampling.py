@@ -104,7 +104,36 @@ def box_muller(
     rng: RNG | None = None,
     backend: str = "auto",
 ) -> Array:
-    """Generate standard-normal samples with the Box–Muller transform."""
+    """Generate standard-normal samples using the Box–Muller transform.
+    
+    The requested output shape may be an integer or a tuple of dimensions.
+    When a generator is supplied, it is advanced to produce the samples.
+    
+    Parameters
+    ----------
+    size : int or tuple of int
+        Number of samples or requested output shape. Dimensions must be
+        non-negative.
+    rng : numpy.random.Generator or None, optional
+        Random-number generator. A new generator is created when omitted.
+    backend : {"auto", "python", "cpp"}, optional
+        Backend selection. The native backend uses a seed drawn from ``rng``;
+        its random stream is not identical to the Python implementation.
+    
+    Returns
+    -------
+    numpy.ndarray
+        Standard-normal samples with the requested shape.
+    
+    Raises
+    ------
+    TypeError
+        If the size or random-number generator has an invalid type.
+    ValueError
+        If a size dimension is negative or native output is invalid.
+    RuntimeError
+        If the requested backend cannot be used.
+    """
     _backend.validate_backend(backend)
     generator = _get_rng(rng)
     total = _get_total_samples(size)
@@ -150,7 +179,34 @@ def normal(
     rng: RNG | None = None,
     backend: str = "auto",
 ) -> Array:
-    """Generate standard-normal samples using Box–Muller."""
+    """Generate standard-normal samples using the Box–Muller transform.
+    
+    This is a convenience wrapper around :func:`box_muller` and has the
+    same shape, random-number generator and backend behaviour.
+    
+    Parameters
+    ----------
+    size : int or tuple of int
+        Number of samples or requested output shape.
+    rng : numpy.random.Generator or None, optional
+        Random-number generator; a new generator is created when omitted.
+    backend : {"auto", "python", "cpp"}, optional
+        Backend selection.
+    
+    Returns
+    -------
+    numpy.ndarray
+        Standard-normal samples with the requested shape.
+    
+    Raises
+    ------
+    TypeError
+        If ``size`` or ``rng`` has an invalid type.
+    ValueError
+        If a size dimension is negative or native output is invalid.
+    RuntimeError
+        If the requested backend cannot be used.
+    """
     return box_muller(size, rng=rng, backend=backend)
 
 
@@ -161,7 +217,41 @@ def uniform(
     rng: RNG | None = None,
     backend: str = "auto",
 ) -> Array:
-    """Generate uniform samples over [low, high)."""
+    """Generate samples from a continuous uniform distribution.
+    
+    Samples are drawn from the half-open interval ``[low, high)``. If
+    ``size`` is omitted, a single scalar sample is returned; otherwise the
+    requested array shape is used.
+    
+    Parameters
+    ----------
+    low : float, optional
+        Inclusive lower bound. Must be finite.
+    high : float, optional
+        Exclusive upper bound. Must be finite and greater than ``low``.
+    size : int, tuple of int, or None, optional
+        Output shape. Dimensions must be non-negative.
+    rng : numpy.random.Generator or None, optional
+        Random-number generator; a new generator is created when omitted.
+    backend : {"auto", "python", "cpp"}, optional
+        Backend selection. Native sampling is used for sized outputs when
+        a compatible adapter is available.
+    
+    Returns
+    -------
+    numpy.ndarray or float
+        Uniformly distributed sample or array of samples.
+    
+    Raises
+    ------
+    TypeError
+        If bounds, size or ``rng`` have invalid types.
+    ValueError
+        If bounds are non-finite or not strictly increasing, or a size
+        dimension is negative.
+    RuntimeError
+        If the requested backend cannot be used.
+    """
     _backend.validate_backend(backend)
     if isinstance(low, (bool, np.bool_)) or isinstance(high, (bool, np.bool_)):
         raise TypeError("low and high must be real numbers")
@@ -223,7 +313,40 @@ def exponential(
     rng: RNG | None = None,
     backend: str = "auto",
 ) -> Array:
-    """Generate exponential samples using inverse transform sampling."""
+    """Generate samples from an exponential distribution.
+    
+    The implementation uses inverse-transform sampling. ``scale`` is the
+    distribution's mean and must be finite and strictly positive.
+    
+    Parameters
+    ----------
+    scale : float, optional
+        Positive scale parameter.
+    size : int, tuple of int, or None, optional
+        Output shape. If omitted, one scalar sample is generated. The native
+        backend requires a sized output.
+    rng : numpy.random.Generator or None, optional
+        Random-number generator; a new generator is created when omitted.
+    backend : {"auto", "python", "cpp"}, optional
+        Backend selection.
+    
+    Returns
+    -------
+    numpy.ndarray or float
+        Exponential sample or array of samples.
+    
+    Raises
+    ------
+    TypeError
+        If ``scale``, ``size`` or ``rng`` has an invalid type.
+    ValueError
+        If ``scale`` is non-finite or not strictly positive, or a size
+        dimension is negative.
+    NotImplementedError
+        If the C++ backend is explicitly requested without a sized output.
+    RuntimeError
+        If the requested backend cannot be used.
+    """
     _backend.validate_backend(backend)
     if isinstance(scale, (bool, np.bool_)) or not np.isscalar(scale):
         raise TypeError("scale must be a real number")
@@ -268,7 +391,34 @@ def inverse_transform(
     u: Array,
     inverse_cdf: Callable[[Array], Array],
 ) -> Array:
-    """Transform uniform samples using a supplied inverse CDF."""
+    """Apply inverse-transform sampling to uniform variates.
+    
+    The supplied inverse CDF is evaluated on ``u``. It must return real
+    numeric values with exactly the same shape as the input. Values at the
+    endpoints are passed through unchanged, so the callback must define
+    appropriate endpoint behaviour.
+    
+    Parameters
+    ----------
+    u : array_like
+        Uniform variates in the closed interval ``[0, 1]``.
+    inverse_cdf : callable
+        Function accepting a NumPy array of uniform variates and returning
+        transformed values with the same shape.
+    
+    Returns
+    -------
+    numpy.ndarray
+        Transformed samples.
+    
+    Raises
+    ------
+    TypeError
+        If ``inverse_cdf`` is not callable or the input is non-numeric.
+    ValueError
+        If inputs lie outside ``[0, 1]``, are non-finite or complex, or the
+        callback returns complex, non-numeric, NaN or incorrectly shaped data.
+    """
     if not callable(inverse_cdf):
         raise TypeError("inverse_cdf must be callable")
 
@@ -306,14 +456,52 @@ def rejection_sampling(
     max_iterations: int = 1_000_000,
 ) -> Array:
     """Generate samples using rejection sampling.
-
-    proposal_sampler must accept (size, rng) and return an array
-    whose first dimension is the requested number of proposals.
-
-    envelope must satisfy:
-        target_pdf(x) <= envelope * proposal_pdf(x)
-
-    for every point in the target distribution's support.
+    
+    Proposals are drawn in batches from ``proposal_sampler`` and accepted
+    with probability ``target_pdf(x) / (envelope * proposal_pdf(x))``.
+    The envelope must be a valid global upper bound on the target-to-proposal
+    density ratio over the target support.
+    
+    The proposal sampler must accept ``(size, rng)`` and return an array
+    whose first dimension equals the requested number of proposals. The
+    density callbacks must each return a finite, non-negative real scalar
+    for every proposed value.
+    
+    Parameters
+    ----------
+    target_pdf : callable
+        Target density evaluated at one proposed value at a time.
+    proposal_sampler : callable
+        Function accepting ``(size, rng)`` and returning a batch of proposals.
+    proposal_pdf : callable
+        Proposal density evaluated at one proposed value at a time.
+    envelope : float
+        Positive finite envelope constant satisfying
+        ``target_pdf(x) <= envelope * proposal_pdf(x)`` throughout the
+        target support.
+    size : int
+        Number of accepted samples to generate. May be zero.
+    rng : numpy.random.Generator or None, optional
+        Random-number generator; a new generator is created when omitted.
+    max_iterations : int, optional
+        Maximum number of proposals to process before giving up.
+    
+    Returns
+    -------
+    numpy.ndarray
+        Accepted samples. The leading dimension is ``size``; trailing
+        dimensions are determined by the proposal sampler.
+    
+    Raises
+    ------
+    TypeError
+        If callbacks, counts, envelope or ``rng`` have invalid types.
+    ValueError
+        If the envelope is invalid, proposal shapes are inconsistent, a
+        density is invalid, the envelope is too small, or the proposal
+        density is zero where the target density is positive.
+    RuntimeError
+        If the iteration limit is reached before enough samples are accepted.
     """
     if not callable(target_pdf) or not callable(proposal_sampler) or not callable(proposal_pdf):
         raise TypeError("Density and sampler arguments must be callable")
@@ -404,12 +592,52 @@ def metropolis_hastings(
     rng: RNG | None = None,
     proposal_log_prob: Callable | None = None,
 ) -> Array:
-    """Generate samples using the Metropolis–Hastings algorithm.
-
-    proposal_sampler(current_state, rng) generates a proposed state.
-
-    For asymmetric proposals, provide proposal_log_prob(new_state, old_state).
-    If omitted, the proposal is assumed to be symmetric.
+    """Generate Markov chain samples using Metropolis–Hastings.
+    
+    At each iteration, ``proposal_sampler`` proposes a state from the
+    current state. The proposal is accepted according to the target
+    log-density and, for asymmetric proposals, the Hastings correction.
+    If ``proposal_log_prob`` is omitted, the proposal is treated as
+    symmetric.
+    
+    The proposal sampler must accept ``(current_state, rng)``. The optional
+    proposal log-probability callback must accept
+    ``(new_state, old_state)`` and return the log proposal probability.
+    
+    Parameters
+    ----------
+    log_target : callable
+        Unnormalised target log-density, accepting a state array and
+        returning a real scalar.
+    proposal_sampler : callable
+        Function accepting ``(current_state, rng)`` and returning a proposed
+        state with the same shape as the initial state.
+    initial_state : array_like
+        Non-empty initial state.
+    n_samples : int
+        Number of states to retain after burn-in and thinning.
+    burn_in : int, optional
+        Number of initial iterations to discard.
+    thin : int, optional
+        Number of iterations between retained states; must be at least one.
+    rng : numpy.random.Generator or None, optional
+        Random-number generator; a new generator is created when omitted.
+    proposal_log_prob : callable or None, optional
+        Log proposal probability callback for asymmetric proposals, called
+        in both directions.
+    
+    Returns
+    -------
+    numpy.ndarray
+        Retained chain with shape ``(n_samples,) + initial_state.shape``.
+    
+    Raises
+    ------
+    TypeError
+        If callbacks, counts or ``rng`` have invalid types.
+    ValueError
+        If the initial or proposed state is invalid, state shapes differ,
+        or a log-probability callback returns an invalid value.
     """
     if not callable(log_target) or not callable(proposal_sampler):
         raise TypeError("log_target and proposal_sampler must be callable")
@@ -479,11 +707,43 @@ def gibbs_sampling(
     rng: RNG | None = None,
 ) -> Array:
     """Generate samples using Gibbs sampling.
-
-    Each conditional sampler must accept (current_state, rng)
-    and return a scalar value for the coordinate it updates.
-
-    The conditional samplers are called in coordinate order.
+    
+    Each iteration updates coordinates in order, using the corresponding
+    conditional sampler. Every conditional sampler receives a copy of the
+    current state and the shared random-number generator, and must return
+    one finite real scalar for its coordinate.
+    
+    Parameters
+    ----------
+    conditional_samplers : sequence of callable
+        One conditional sampler per state coordinate. Each callback accepts
+        ``(current_state, rng)`` and returns a scalar.
+    initial_state : array_like
+        One-dimensional initial state whose length matches the number of
+        conditional samplers.
+    n_samples : int
+        Number of states to retain after burn-in and thinning.
+    burn_in : int, optional
+        Number of initial iterations to discard.
+    thin : int, optional
+        Number of iterations between retained states; must be at least one.
+    rng : numpy.random.Generator or None, optional
+        Random-number generator; a new generator is created when omitted.
+    
+    Returns
+    -------
+    numpy.ndarray
+        Retained states with shape ``(n_samples, state_dimension)``.
+    
+    Raises
+    ------
+    TypeError
+        If the conditional samplers are not a sequence of callables or
+        counts or ``rng`` have invalid types.
+    ValueError
+        If no samplers are supplied, the initial state has the wrong shape,
+        or a conditional sampler returns a non-scalar, non-real or
+        non-finite value.
     """
     if not isinstance(conditional_samplers, Sequence) or isinstance(
         conditional_samplers, (str, bytes)
@@ -543,7 +803,38 @@ def multivariate_normal(
     size: int = 1,
     rng: RNG | None = None,
 ) -> Array:
-    """Generate samples from a multivariate normal distribution."""
+    """Generate samples from a multivariate normal distribution.
+    
+    Sampling uses NumPy's multivariate-normal generator. The covariance
+    matrix must be symmetric and positive definite; positive-semidefinite
+    matrices are not accepted by the Cholesky validation.
+    
+    Parameters
+    ----------
+    mean : array_like
+        Non-empty one-dimensional mean vector.
+    covariance : array_like
+        Symmetric positive-definite covariance matrix with shape
+        ``(dimension, dimension)``.
+    size : int, optional
+        Number of samples to generate. May be zero.
+    rng : numpy.random.Generator or None, optional
+        Random-number generator; a new generator is created when omitted.
+    
+    Returns
+    -------
+    numpy.ndarray
+        Samples with shape ``(size, dimension)``.
+    
+    Raises
+    ------
+    TypeError
+        If inputs are non-numeric or ``size`` or ``rng`` has an invalid type.
+    ValueError
+        If inputs contain non-finite or complex values, the mean or
+        covariance has an invalid shape, the covariance is not symmetric
+        positive definite, or ``size`` is negative.
+    """
     mean = _as_real_array(mean, "mean")
     covariance = _as_real_array(covariance, "covariance")
 

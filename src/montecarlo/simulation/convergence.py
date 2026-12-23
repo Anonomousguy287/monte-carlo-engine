@@ -1,3 +1,13 @@
+"""Convergence and diagnostic utilities for Monte Carlo simulation.
+
+Provides cumulative estimate histories, confidence-interval evolution,
+empirical convergence analysis, variance comparisons, repeatability checks
+and the classical Gelman-Rubin R-hat statistic.
+
+These diagnostics help assess simulation behaviour but do not prove that a
+simulation has converged.
+"""
+
 from collections.abc import Mapping, Sequence
 
 import numpy as np
@@ -36,7 +46,29 @@ def _validate_native_history(values, expected_size, function_name):
 # General IID Monte Carlo diagnostics
 
 def running_mean(values: np.ndarray, backend: str = "auto") -> np.ndarray:
-    """Calculate the cumulative mean of an array."""
+    """Calculate the cumulative arithmetic mean of a sequence of observations.
+    
+    For each position ``n``, the result contains the mean of the first ``n``
+    values. The output therefore has the same length as ``values``.
+    
+    Args:
+        values: One-dimensional sequence of finite numeric observations.
+        backend: Execution backend: ``"auto"``, ``"python"`` or ``"cpp"``.
+            ``"auto"`` uses a compatible native implementation when available.
+    
+    Returns:
+        A one-dimensional NumPy array containing the cumulative means. An empty
+        input produces an empty array.
+    
+    Raises:
+        ValueError: If ``values`` is not one-dimensional or contains non-finite
+            values, or if ``backend`` is invalid.
+        RuntimeError: If the C++ backend is explicitly requested but unavailable
+            or does not provide this operation.
+    
+    Notes:
+        The cumulative mean at index ``n - 1`` is based on the first ``n``
+        observations, not a rolling window."""
     _backend.validate_backend(backend)
     values = _as_1d_array(values)
 
@@ -60,12 +92,29 @@ def running_mean(values: np.ndarray, backend: str = "auto") -> np.ndarray:
     )
 
 def running_variance(values: np.ndarray, backend: str = "auto") -> np.ndarray:
-    """
-    Calculate the cumulative sample variance using Welford's algorithm.
-
-    Uses Bessel's correction (ddof=1). The first variance is zero because
-    a sample variance cannot be calculated from one observation.
-    """
+    """Calculate the cumulative sample variance using Welford's algorithm.
+    
+    The variance at each position is calculated from all observations up to
+    that position. Bessel's correction is used (``ddof=1``). The first value
+    is defined as zero because one observation is insufficient to estimate
+    sample variance.
+    
+    Args:
+        values: One-dimensional sequence of finite numeric observations.
+        backend: Execution backend: ``"auto"``, ``"python"`` or ``"cpp"``.
+    
+    Returns:
+        A one-dimensional NumPy array of cumulative sample variances, with the
+        same length as ``values``. Empty input produces an empty array.
+    
+    Raises:
+        ValueError: If ``values`` is not one-dimensional or contains non-finite
+            values, or if ``backend`` is invalid.
+        RuntimeError: If the requested native operation is unavailable.
+    
+    Notes:
+        Welford's online update avoids directly subtracting large, similar
+        quantities when calculating variance."""
     _backend.validate_backend(backend)
     values = _as_1d_array(values)
 
@@ -100,7 +149,29 @@ def running_variance(values: np.ndarray, backend: str = "auto") -> np.ndarray:
     )
 
 def running_standard_error(values: np.ndarray, backend: str = "auto") -> np.ndarray:
-    """Calculate the cumulative standard error of the mean."""
+    """Calculate the cumulative standard error of the sample mean.
+    
+    At each position, the standard error is calculated from the cumulative
+    sample variance divided by the number of observations, then square-rooted.
+    
+    Args:
+        values: One-dimensional sequence of finite numeric observations.
+        backend: Execution backend: ``"auto"``, ``"python"`` or ``"cpp"``.
+    
+    Returns:
+        A one-dimensional NumPy array containing the cumulative standard errors.
+        The first value is zero because the first cumulative sample variance is
+        defined as zero.
+    
+    Raises:
+        ValueError: If ``values`` is not one-dimensional or contains non-finite
+            values, or if ``backend`` is invalid.
+        RuntimeError: If a required native operation is unavailable.
+    
+    Notes:
+        This calculation describes the standard error of the mean under the
+        usual independent, identically distributed sampling assumptions. It
+        does not account for autocorrelation in dependent samples."""
     _backend.validate_backend(backend)
     values = _as_1d_array(values)
 
@@ -115,12 +186,32 @@ def confidence_interval_evolution(
     confidence: float = 0.95,
     backend: str = "auto",
 ) -> tuple[np.ndarray, np.ndarray]:
-    """
-    Calculate evolving normal-approximation confidence interval bounds.
-
+    """Calculate cumulative normal-approximation confidence interval bounds.
+    
+    For every prefix of ``values``, this function calculates its cumulative
+    mean and standard error, then forms a two-sided interval using the normal
+    critical value associated with ``confidence``.
+    
+    Args:
+        values: One-dimensional sequence of finite numeric observations.
+        confidence: Confidence level strictly between zero and one, such as
+            ``0.95`` for a 95% interval.
+        backend: Execution backend used for supported cumulative calculations.
+    
     Returns:
-        Tuple containing lower and upper confidence interval bounds.
-    """
+        A pair ``(lower, upper)`` of one-dimensional NumPy arrays. Each array
+        has the same length as ``values``. Empty input returns two empty arrays.
+    
+    Raises:
+        ValueError: If ``values`` is invalid or ``confidence`` is not strictly
+            between zero and one.
+        RuntimeError: If a requested native operation is unavailable.
+    
+    Notes:
+        These are normal-approximation intervals, not Student's t intervals.
+        The first interval collapses to the first observation because a sample
+        variance cannot be estimated from one value. Their nominal coverage
+        relies on the assumptions supporting the normal approximation."""
     _backend.validate_backend(backend)
     values = _as_1d_array(values)
 
@@ -153,12 +244,35 @@ def check_running_mean_stability(
     abs_tolerance: float = 1e-6,
     window: int = 1000,
 ) -> bool:
-    """
-    Heuristically check whether the running mean has stabilised.
-
-    Compares the means of two consecutive windows. This is a diagnostic
-    heuristic, not proof of statistical convergence.
-    """
+    """Heuristically check whether the running mean has stabilised.
+    
+    The function compares the means of two adjacent, non-overlapping windows:
+    the older window immediately preceding the most recent window, and the
+    most recent window. Stability is reported when their absolute difference
+    is within either the absolute or relative tolerance.
+    
+    Args:
+        values: One-dimensional sequence of finite numeric observations.
+        rel_tolerance: Non-negative relative tolerance for the difference
+            between window means.
+        abs_tolerance: Non-negative absolute tolerance for the difference
+            between window means.
+        window: Number of observations in each comparison window; must be
+            at least one.
+    
+    Returns:
+        ``True`` if the two window means satisfy either tolerance, otherwise
+        ``False``. Returns ``False`` when fewer than ``2 * window`` observations
+        are available.
+    
+    Raises:
+        ValueError: If ``values`` is invalid, either tolerance is negative, or
+            ``window`` is less than one.
+    
+    Notes:
+        This is a simple stability heuristic. Similar adjacent window means do
+        not prove convergence, rule out bias, or establish that the samples are
+        independent."""
     values = _as_1d_array(values)
 
     if rel_tolerance < 0 or abs_tolerance < 0:
@@ -191,15 +305,30 @@ def convergence_rate(
     errors: np.ndarray,
     backend: str = "auto",
 ) -> float:
-    """
-    Estimate the convergence rate from a log-log regression.
-
-    Assumes error approximately follows:
-
-        error = C * N^(-rate)
-
-    Returns the estimated positive convergence rate.
-    """
+    """Estimate the empirical convergence rate from error measurements.
+    
+    Fits a straight line to ``log(errors)`` against ``log(sample_sizes)``.
+    The fitted slope is negated, corresponding to the model
+    ``error approximately equals C * N**(-rate)``.
+    
+    Args:
+        sample_sizes: One-dimensional array of positive sample sizes.
+        errors: One-dimensional array of corresponding positive error values.
+        backend: Execution backend: ``"auto"``, ``"python"`` or ``"cpp"``.
+    
+    Returns:
+        The estimated positive convergence-rate exponent as a Python float.
+    
+    Raises:
+        ValueError: If the arrays are not one-dimensional, contain non-finite
+            values, have different lengths, contain non-positive values, or
+            contain fewer than two paired observations.
+        RuntimeError: If the requested native operation is unavailable.
+    
+    Notes:
+        The estimate is an empirical log-log regression over the supplied
+        points. Its reliability depends on the error measurements and on
+        whether a power-law relationship is a reasonable approximation."""
     _backend.validate_backend(backend)
     sample_sizes = _as_1d_array(sample_sizes, "sample_sizes")
     errors = _as_1d_array(errors, "errors")
@@ -231,12 +360,35 @@ def error_vs_sample_size(
     sample_sizes: np.ndarray | None = None,
     backend: str = "auto",
 ) -> tuple[np.ndarray, np.ndarray]:
-    """
-    Calculate absolute estimation error at selected sample sizes.
-
+    """Calculate absolute cumulative-mean error at selected sample sizes.
+    
+    The cumulative mean of ``values`` is evaluated at each requested sample
+    size, and its absolute difference from ``true_value`` is returned.
+    
+    Args:
+        values: Non-empty one-dimensional sequence of finite observations.
+        true_value: Finite reference value against which the estimates are
+            compared.
+        sample_sizes: Optional strictly increasing one-dimensional sequence
+            of integer sample sizes. If omitted, up to 50 approximately
+            logarithmically spaced sizes between one and ``len(values)`` are
+            selected.
+        backend: Execution backend: ``"auto"``, ``"python"`` or ``"cpp"``.
+    
     Returns:
-        Tuple containing sample sizes and absolute errors.
-    """
+        A pair ``(sample_sizes, errors)``. The first array contains the sample
+        sizes used and the second contains the corresponding absolute errors.
+    
+    Raises:
+        ValueError: If ``values`` is empty or invalid, ``true_value`` is
+            non-finite, or the sample sizes are empty, not strictly increasing,
+            or outside the range from one to ``len(values)``.
+        RuntimeError: If the requested native operation is unavailable.
+    
+    Notes:
+        The error is measured against the supplied reference value. If that
+        value is itself an approximation, the reported errors inherit its
+        uncertainty."""
     _backend.validate_backend(backend)
     values = _as_1d_array(values)
 
@@ -316,12 +468,30 @@ def error_vs_sample_size(
 def compare_variance_reduction(
     estimates: Mapping[str, Sequence[float] | np.ndarray],
 ) -> dict[str, float]:
-    """
-    Compare the sample variance of repeated estimates from different methods.
-
-    Each mapping value should contain repeated estimates produced using
-    the corresponding simulation method.
-    """
+    """Compare the sample variances of estimates from multiple methods.
+    
+    Each mapping entry associates a method name with repeated estimates
+    obtained using that method. The function calculates the unbiased sample
+    variance of each set of estimates (``ddof=1``).
+    
+    Args:
+        estimates: Mapping from method names to one-dimensional sequences of
+            finite numeric estimates. Each sequence must contain at least two
+            values.
+    
+    Returns:
+        Dictionary mapping each method name to its sample variance.
+    
+    Raises:
+        ValueError: If the mapping is empty, any estimate sequence is not
+            one-dimensional or contains non-finite values, or any method has
+            fewer than two estimates.
+    
+    Notes:
+        Lower variance indicates less dispersion among the supplied estimates,
+        but does not by itself imply lower bias or lower mean-squared error.
+        Comparisons are most informative when methods estimate the same
+        quantity under comparable experimental conditions."""
     if not estimates:
         raise ValueError("At least one estimation method is required")
 
@@ -347,12 +517,29 @@ def check_repeatability(
     rtol: float = 1e-7,
     atol: float = 1e-9,
 ) -> bool:
-    """
-    Check whether repeated simulation results agree within tolerances.
-
-    The results should be generated using the same simulation settings
-    and random seed when deterministic repeatability is expected.
-    """
+    """Check whether repeated simulation results agree within tolerances.
+    
+    The first result is used as the reference. Every subsequent result must
+    have the same shape and be numerically close to it according to
+    ``numpy.allclose``.
+    
+    Args:
+        results: Sequence containing at least two scalar or array-like results.
+        rtol: Non-negative relative tolerance used for numerical comparison.
+        atol: Non-negative absolute tolerance used for numerical comparison.
+    
+    Returns:
+        ``True`` if all results have matching shapes and agree within the
+        supplied tolerances; otherwise ``False``.
+    
+    Raises:
+        ValueError: If fewer than two results are supplied, either tolerance
+            is negative, or any result contains non-finite values.
+    
+    Notes:
+        For deterministic repeatability checks, generate results with the same
+        simulation settings and seed. This function checks numerical agreement;
+        it does not identify the cause of any differences."""
     if len(results) < 2:
         raise ValueError("At least two results are required")
 
@@ -387,15 +574,32 @@ def check_repeatability(
 # MCMC-specific diagnostics
 
 def gelman_rubin(chains: np.ndarray) -> float:
-    """
-    Calculate the classical Gelman-Rubin R-hat diagnostic.
-
+    """Calculate the classical Gelman-Rubin R-hat diagnostic.
+    
+    The input contains multiple chains with a common number of samples. The
+    statistic compares between-chain variation with within-chain variation.
+    Values near one indicate that the chains have similar means relative to
+    their within-chain variability.
+    
     Args:
-        chains: Array with shape (num_chains, num_samples).
-
-    Values close to 1 indicate agreement between and within chains.
-    This is the classical R-hat statistic, not the modern split-R-hat.
-    """
+        chains: Finite two-dimensional array with shape
+            ``(num_chains, num_samples)``. At least two chains and two samples
+            per chain are required.
+    
+    Returns:
+        The classical R-hat statistic as a float. Returns ``1.0`` when both
+        between-chain and within-chain variance are zero, and positive infinity
+        when within-chain variance is zero but between-chain variance is not.
+    
+    Raises:
+        ValueError: If ``chains`` is not two-dimensional, contains non-finite
+            values, or has fewer than two chains or fewer than two samples
+            per chain.
+    
+    Notes:
+        This is the classical, unsplit R-hat statistic. It is not the modern
+        split-R-hat diagnostic and should not be treated as a complete
+        convergence assessment on its own."""
     chains = np.asarray(chains, dtype=float)
 
     if chains.ndim != 2:
