@@ -1,38 +1,55 @@
 # Derivative-free optimisation
 
-This module contains optimisation methods that do not require an analytical gradient. Instead, these algorithms explore the objective function by evaluating candidate solutions and using the results to guide the search.
+This module implements optimisation methods that do not require analytical gradients. Instead, these algorithms explore the objective function by evaluating candidate solutions and using the results to guide the search.
 
-Derivative-free methods can be useful when derivatives are unavailable, expensive to calculate or unreliable.
+Derivative-free methods are useful when derivatives are unavailable, expensive to calculate or unreliable.
 
 ## Available methods
 
 The implementation includes several families of derivative-free optimisation algorithms:
 
-- **Random and grid search:** explore candidate solutions through random sampling or structured grids.
-- **Nelder–Mead:** uses a simplex of candidate points to search for an improved solution.
-- **Simulated annealing:** uses probabilistic acceptance of candidate moves to explore the search space.
-- **Differential evolution:** uses population-based mutation and recombination to generate candidate solutions.
+- **Random search:** samples candidate solutions randomly within specified bounds and retains the best result.
+- **Grid search:** evaluates a regular grid of candidate solutions across the specified search bounds.
+- **Nelder–Mead:** uses a simplex of candidate points and reflection, expansion, contraction and shrink operations to search for an improved solution.
+- **Simulated annealing:** uses probabilistic acceptance of candidate moves, with a gradually decreasing temperature, to explore the search space.
+- **Differential evolution:** uses population-based mutation and recombination to generate and improve candidate solutions.
 - **Particle swarm optimisation:** uses a population of particles that adjust their positions based on individual and collective search information.
-- **Genetic algorithm:** evolves a population of candidate solutions through genetic operations.
-- **Powell's method:** performs optimisation through successive directional searches.
-- **Pattern search:** explores candidate points around the current solution using a pattern of search directions.
+- **Genetic algorithm:** evolves a population of candidate solutions through selection, crossover and mutation.
+- **Powell's method:** performs optimisation through successive directional searches using a golden-section line search.
+- **Pattern search:** explores candidate points along coordinate directions and reduces its search step when no improvement is found.
 - **Hooke–Jeeves:** combines exploratory moves with pattern moves to improve candidate solutions.
-- **Gaussian-process Bayesian optimisation:** uses a surrogate model to guide the selection of promising objective evaluations.
-- **Golden-section search:** provides a one-dimensional search helper for locating a minimum over an interval.
+- **Bayesian optimisation:** uses a Gaussian Process surrogate model and an acquisition rule to guide subsequent objective evaluations.
+- **CMA-ES:** uses covariance matrix adaptation and an evolving step size to guide population-based search.
+
+The module also provides `minimize_scalar_along_direction`, a golden-section search helper for searching along a specified direction.
 
 ## Choosing a method
 
-Different algorithms have different requirements and evaluation costs. Population-based methods may require many objective evaluations, while simplex and directional methods follow different local search strategies.
+Different algorithms have different requirements and evaluation costs.
 
-Gaussian-process Bayesian optimisation can be useful when objective evaluations are particularly expensive, because it uses a surrogate model to help select subsequent evaluations.
+- **Random and grid search** provide straightforward ways to explore bounded search spaces. Grid search can become particularly expensive as the number of dimensions increases.
+- **Nelder–Mead, Powell's method, pattern search and Hooke–Jeeves** use local search strategies and can be useful when population-based exploration is unnecessary.
+- **Simulated annealing** introduces probabilistic exploration that can allow the search to move away from locally improving candidates.
+- **Differential evolution, particle swarm optimisation, genetic algorithms and CMA-ES** use populations to explore the search space.
+- **Bayesian optimisation** can be useful when objective evaluations are expensive, as its surrogate model helps select promising points to evaluate.
 
-The appropriate choice depends on the dimensionality of the problem, the cost of evaluating the objective, the available search bounds and the desired balance between exploration and refinement.
+The appropriate choice depends on the problem's dimensionality, objective evaluation cost, available bounds and desired balance between exploration and refinement.
 
-## Limitations
+## Limitations and practical considerations
 
-Derivative-free methods do not generally guarantee that a global optimum will be found. Their convergence behaviour and sensitivity to configuration settings vary considerably.
+Derivative-free methods do not generally guarantee that a global optimum will be found. Their convergence behaviour and sensitivity to configuration settings vary between algorithms.
 
-Evaluation budgets, search bounds and stopping criteria should be considered when comparing methods.
+Some important considerations apply:
+
+- **Search bounds:** `RandomSearch`, `GridSearch`, `DifferentialEvolution`, `ParticleSwarmOptimisation`, `GeneticAlgorithm` and `BayesianOptimisation` require search bounds. Other methods in the module operate from an initial point without imposing bounds.
+- **Evaluation cost:** population-based methods and grid search can require many objective evaluations. Grid search becomes particularly expensive as dimensionality increases.
+- **Local search behaviour:** methods such as Nelder–Mead, Powell's method, pattern search and Hooke–Jeeves can be sensitive to the initial point and may converge to local solutions.
+- **Stochastic behaviour:** randomised methods use NumPy random number generators. Supplying a seed through the optimisation configuration makes their random sampling reproducible under the same environment and execution conditions.
+- **Convergence interpretation:** convergence flags are based on algorithm-specific stopping conditions. They do not prove that a global or local optimum has been found.
+- **Bayesian optimisation:** the implementation uses a NumPy-based Gaussian Process with a Matérn 5/2 kernel and a fixed acquisition rule. It does not provide a general-purpose Bayesian optimisation framework.
+- **CMA-ES:** the implementation includes numerical safeguards for covariance and step-size updates, but these do not guarantee convergence for every objective.
+
+Evaluation budgets, search bounds, initial points and stopping criteria should be considered when selecting and comparing methods.
 
 ## API reference
 

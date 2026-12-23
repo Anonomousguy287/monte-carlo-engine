@@ -1,3 +1,16 @@
+"""Constrained numerical optimisation algorithms and supporting utilities.
+
+Constraint functions are scalar callables of a one-dimensional parameter
+array. Inequality constraints use the convention ``g(x) <= 0`` and equality
+constraints use ``h(x) = 0``. Algorithms in this module are Python
+implementations using numerical derivatives; they do not use the optional
+native C++ backend.
+
+The public optimisers return :class:`~montecarlo.optimisation.base.OptimisationResult`
+instances. Their convergence flags reflect each implementation's documented
+stopping checks and should not be interpreted as a proof of global optimality.
+"""
+
 from __future__ import annotations
 
 from typing import Callable, Sequence
@@ -463,6 +476,35 @@ class PenaltyMethod(Optimiser):
         config: OptimisationConfig | None = None,
     ) -> None:
 
+        """Initialise a quadratic-penalty constrained optimiser.
+        
+        Args:
+            objective: Callable objective to minimise. It must accept a one-dimensional
+                parameter array and return a real scalar.
+            inequality_constraints: Optional constraint functions using ``g(x) <= 0``.
+                Each function must return one finite real scalar.
+            equality_constraints: Optional constraint functions using ``h(x) = 0``.
+                Each function must return one finite real scalar.
+            penalty: Initial positive penalty coefficient. Defaults to ``10.0``.
+            penalty_growth: Multiplicative increase applied to the penalty after an
+                outer iteration that has not reached feasibility. Must be greater
+                than ``1``. Defaults to ``10.0``.
+            config: Shared optimisation configuration. If omitted, the base optimiser
+                creates its default configuration.
+        
+        Raises:
+            ValueError: If ``penalty`` is not positive and finite, or
+                ``penalty_growth`` is not finite or greater than one.
+            TypeError: If either constraint collection is not a list or tuple, or
+                contains a non-callable item.
+        
+        Notes:
+            This implementation uses numerical gradients and an inner gradient-
+            descent search. The penalty coefficient grows between outer iterations;
+            this is a basic educational method rather than a general-purpose
+            constrained solver.
+        """
+
         super().__init__(objective, config)
 
         if not np.isfinite(penalty) or penalty <= 0:
@@ -483,6 +525,29 @@ class PenaltyMethod(Optimiser):
         self.penalty_growth = penalty_growth
 
     def minimise(self, x0: Array) -> OptimisationResult:
+
+        """Minimise the objective subject to the configured constraints.
+        
+        Args:
+            x0: Non-empty, finite one-dimensional initial parameter vector.
+        
+        Returns:
+            OptimisationResult: The best point returned by the penalty iterations.
+                ``history`` contains the original objective value after each outer
+                iteration. ``metadata`` includes ``constraint_violation`` and
+                ``final_penalty``.
+        
+        Raises:
+            ValueError: If ``x0`` is invalid, the objective or a constraint returns
+                an invalid/non-finite value during evaluation, or a numerical gradient
+                cannot be calculated.
+        
+        Notes:
+            Convergence is based on the squared aggregate constraint violation being
+            no greater than ``config.tolerance**2``. The result's ``converged`` flag
+            therefore reports the feasibility criterion used here; it is not a
+            general proof of global optimality.
+        """
 
         x = _validate_initial_point(x0)
         penalty = self.penalty
@@ -573,6 +638,31 @@ class BarrierMethod(Optimiser):
         config: OptimisationConfig | None = None,
     ) -> None:
 
+        """Initialise a logarithmic-barrier constrained optimiser.
+        
+        Args:
+            objective: Callable objective to minimise, returning a real scalar.
+            inequality_constraints: Non-empty collection of inequality functions
+                using the convention ``g(x) <= 0``.
+            barrier_parameter: Initial positive logarithmic-barrier coefficient.
+                Defaults to ``1.0``.
+            barrier_reduction: Factor in the open interval ``(0, 1)`` by which the
+                barrier parameter is multiplied after an outer iteration.
+                Defaults to ``0.2``.
+            config: Shared optimisation configuration, or ``None`` for defaults.
+        
+        Raises:
+            ValueError: If the barrier parameter is not positive and finite, the
+                reduction factor is outside ``(0, 1)``, or no inequality constraints
+                are supplied.
+            TypeError: If the constraint collection is not a list or tuple or
+                contains a non-callable item.
+        
+        Notes:
+            Equality constraints are not supported. The initial point supplied to
+            ``minimise`` must satisfy every inequality strictly.
+        """
+
         super().__init__(objective, config)
 
         if (
@@ -602,6 +692,31 @@ class BarrierMethod(Optimiser):
         self.barrier_reduction = float(barrier_reduction)
 
     def minimise(self, x0: Array) -> OptimisationResult:
+
+        """Minimise the objective from a strictly feasible initial point.
+        
+        Args:
+            x0: Non-empty, finite one-dimensional point satisfying
+                ``g(x0) < 0`` for every inequality constraint.
+        
+        Returns:
+            OptimisationResult: The final point and original objective value.
+                ``history`` records objective values after outer iterations.
+                ``metadata`` includes the final barrier parameter, estimated duality
+                gap, inner convergence status, objective stability, and strict
+                feasibility status.
+        
+        Raises:
+            ValueError: If ``x0`` is invalid, any initial constraint value is
+                non-finite, the starting point is not strictly feasible, or objective
+                and numerical derivative evaluations are invalid.
+        
+        Notes:
+            The method uses numerical gradients and the module's basic gradient-
+            descent routine. A result is marked converged only when the inner search,
+            strict feasibility, objective-stability check, and estimated duality-gap
+            check all pass. This is a simplified educational implementation.
+        """
 
         x = _validate_initial_point(x0)
 
@@ -735,6 +850,29 @@ class InteriorPointMethod(BarrierMethod):
         config: OptimisationConfig | None = None,
     ) -> None:
 
+        """Initialise the basic interior-point optimiser.
+        
+        Args:
+            objective: Callable objective to minimise, returning a real scalar.
+            inequality_constraints: Non-empty inequality constraints using
+                ``g(x) <= 0``.
+            initial_barrier: Initial positive logarithmic-barrier parameter.
+                Defaults to ``1.0``.
+            reduction: Barrier reduction factor strictly between zero and one.
+                Defaults to ``0.2``.
+            config: Shared optimisation configuration, or ``None`` for defaults.
+        
+        Raises:
+            ValueError: If the barrier parameters are invalid or no inequality
+                constraints are supplied.
+            TypeError: If the constraints are not supplied as a list or tuple of
+                callable functions.
+        
+        Notes:
+            This class is a convenience wrapper around :class:`BarrierMethod`; it
+            does not implement a separate primal-dual interior-point algorithm.
+        """
+
         super().__init__(
             objective=objective,
             inequality_constraints=inequality_constraints,
@@ -765,6 +903,30 @@ class AugmentedLagrangianMethod(Optimiser):
         config: OptimisationConfig | None = None,
     ) -> None:
 
+        """Initialise an augmented-Lagrangian constrained optimiser.
+        
+        Args:
+            objective: Callable objective to minimise, returning a real scalar.
+            equality_constraints: Optional equality functions using ``h(x) = 0``.
+            inequality_constraints: Optional inequality functions using
+                ``g(x) <= 0``.
+            penalty: Initial positive quadratic penalty coefficient. Defaults to
+                ``10.0``.
+            penalty_growth: Multiplicative penalty increase; must be finite and
+                greater than one. Defaults to ``5.0``.
+            config: Shared optimisation configuration, or ``None`` for defaults.
+        
+        Raises:
+            ValueError: If ``penalty`` is not positive and finite, or
+                ``penalty_growth`` is not finite and greater than one.
+            TypeError: If a constraint collection is not a list or tuple or contains
+                a non-callable item.
+        
+        Notes:
+            Equality multipliers are updated without sign restrictions. Inequality
+            multipliers are projected onto the non-negative orthant.
+        """
+
         super().__init__(objective, config)
 
         if penalty <= 0 or not np.isfinite(penalty):
@@ -785,6 +947,27 @@ class AugmentedLagrangianMethod(Optimiser):
         self.penalty_growth = penalty_growth
 
     def minimise(self, x0: Array) -> OptimisationResult:
+
+        """Minimise the objective using augmented-Lagrangian iterations.
+        
+        Args:
+            x0: Non-empty, finite one-dimensional initial parameter vector.
+        
+        Returns:
+            OptimisationResult: The final candidate and original objective value.
+                ``history`` records objective values after outer iterations.
+                ``metadata`` contains aggregate constraint violation, equality and
+                inequality multiplier arrays, and the final penalty coefficient.
+        
+        Raises:
+            ValueError: If ``x0`` is invalid, a constraint returns a non-finite value,
+                or objective/gradient evaluation fails validation.
+        
+        Notes:
+            Convergence is determined by the aggregate squared constraint violation
+            being no greater than ``config.tolerance**2``. The inner gradient-descent
+            convergence flag is not used as the outer stopping criterion.
+        """
 
         x = _validate_initial_point(x0)
 
@@ -914,6 +1097,30 @@ class ProjectedGradientDescent(Optimiser):
         config: OptimisationConfig | None = None,
     ) -> None:
 
+        """Initialise projected gradient descent.
+        
+        Args:
+            objective: Callable objective to minimise, returning a real scalar.
+            bounds: Optional ``(lower, upper)`` pair. Each bound may be a scalar,
+                broadcast to every parameter, or a one-dimensional array matching
+                the parameter dimension. Bounds must be finite and each lower bound
+                must be strictly below its corresponding upper bound.
+            projection: Optional callable that maps a parameter vector to a point in
+                the desired feasible set. Its output must be real, finite, and have
+                the same shape as its input.
+            config: Shared optimisation configuration, or ``None`` for defaults.
+        
+        Raises:
+            TypeError: If ``projection`` is supplied but is not callable.
+            ValueError: Bounds are validated when ``minimise`` is called; invalid
+                bounds then raise ``ValueError``.
+        
+        Notes:
+            When both bounds and a custom projection are supplied, the bound clipping
+            is applied first and the custom projection second, both to the initial
+            point and to each candidate step.
+        """
+
         super().__init__(objective, config)
 
         if projection is not None and not callable(projection):
@@ -923,6 +1130,26 @@ class ProjectedGradientDescent(Optimiser):
         self.projection = projection
 
     def minimise(self, x0: Array) -> OptimisationResult:
+
+        """Minimise the objective while applying the configured projections.
+        
+        Args:
+            x0: Non-empty, finite one-dimensional initial parameter vector.
+        
+        Returns:
+            OptimisationResult: The final candidate, objective value, iteration
+                count, convergence flag, and accepted objective-value history.
+        
+        Raises:
+            ValueError: If ``x0`` or the bounds are invalid, the objective is
+                non-finite at the initial point, a numerical gradient cannot be
+                calculated, or the custom projection returns an invalid point.
+        
+        Notes:
+            The shared gradient-descent routine uses numerical central differences
+            and backtracking. Failure to find an acceptable step stops the search
+            without marking it converged.
+        """
 
         x = _validate_initial_point(x0)
 
@@ -987,6 +1214,30 @@ class ActiveSetMethod(Optimiser):
         config: OptimisationConfig | None = None,
     ) -> None:
 
+        """Initialise the simplified active-set approximation.
+        
+        Args:
+            objective: Callable objective to minimise, returning a real scalar.
+            inequality_constraints: Optional inequalities using ``g(x) <= 0``.
+            equality_constraints: Optional equalities using ``h(x) = 0``.
+            active_tolerance: Positive finite threshold used to classify an
+                inequality as approximately active when ``abs(g(x))`` is no greater
+                than this value. Defaults to ``1e-4``.
+            penalty: Positive finite quadratic penalty coefficient. Defaults to
+                ``100.0``.
+            config: Shared optimisation configuration, or ``None`` for defaults.
+        
+        Raises:
+            ValueError: If ``active_tolerance`` or ``penalty`` is not positive and
+                finite.
+            TypeError: If a constraint collection is not a list or tuple or contains
+                a non-callable item.
+        
+        Notes:
+            This is explicitly an approximation: it does not solve classical
+            reduced equality-constrained active-set subproblems.
+        """
+
         super().__init__(objective, config)
 
         if active_tolerance <= 0 or not np.isfinite(active_tolerance):
@@ -1007,6 +1258,27 @@ class ActiveSetMethod(Optimiser):
         self.penalty = penalty
 
     def minimise(self, x0: Array) -> OptimisationResult:
+
+        """Run the penalised search and identify approximately active inequalities.
+        
+        Args:
+            x0: Non-empty, finite one-dimensional initial parameter vector.
+        
+        Returns:
+            OptimisationResult: The candidate and original objective value.
+                ``metadata`` contains ``active_inequality_indices`` (indices into the
+                supplied inequality-constraint sequence) and ``constraint_violation``.
+        
+        Raises:
+            ValueError: If ``x0`` is invalid, a constraint returns a non-finite value,
+                or objective/gradient evaluation fails validation.
+        
+        Notes:
+            An inequality is reported as active when its absolute constraint value
+            is within ``active_tolerance``. The result is marked converged only when
+            the inner search reports convergence and the aggregate constraint
+            violation is within the configured tolerance.
+        """
 
         x = _validate_initial_point(x0)
 
@@ -1085,6 +1357,26 @@ class LagrangeMultiplierMethod(Optimiser):
         config: OptimisationConfig | None = None,
     ) -> None:
 
+        """Initialise an equality-constrained augmented-Lagrangian optimiser.
+        
+        Args:
+            objective: Callable objective to minimise, returning a real scalar.
+            equality_constraints: Non-empty collection of equality functions using
+                ``h(x) = 0``.
+            penalty: Positive finite penalty coefficient. Defaults to ``10.0``.
+            config: Shared optimisation configuration, or ``None`` for defaults.
+        
+        Raises:
+            ValueError: If no equality constraints are supplied or ``penalty`` is
+                not positive and finite.
+            TypeError: If the equality constraints are not a list or tuple of
+                callable functions.
+        
+        Notes:
+            This is a convenience interface to :class:`AugmentedLagrangianMethod`,
+            not an independent implementation of the classical multiplier method.
+        """
+
         super().__init__(objective, config)
 
         self.equality_constraints = _validate_constraints(
@@ -1100,6 +1392,20 @@ class LagrangeMultiplierMethod(Optimiser):
         self.penalty = penalty
 
     def minimise(self, x0: Array) -> OptimisationResult:
+
+        """Minimise the objective subject to the configured equalities.
+        
+        Args:
+            x0: Non-empty, finite one-dimensional initial parameter vector.
+        
+        Returns:
+            OptimisationResult: The result returned by an
+                :class:`AugmentedLagrangianMethod` instance.
+        
+        Raises:
+            ValueError: If ``x0`` is invalid or objective/constraint evaluation
+                produces invalid values.
+        """
 
         optimiser = AugmentedLagrangianMethod(
             objective=self.objective,
@@ -1270,6 +1576,27 @@ class SequentialQuadraticProgramming(Optimiser):
         config: OptimisationConfig | None = None,
     ) -> None:
 
+        """Initialise the simplified SQP optimiser.
+        
+        Args:
+            objective: Callable objective to minimise, returning a real scalar.
+            inequality_constraints: Optional inequalities using ``g(x) <= 0``.
+            equality_constraints: Optional equalities using ``h(x) = 0``.
+            penalty: Positive finite coefficient used by the merit function.
+                Defaults to ``10.0``.
+            config: Shared optimisation configuration, or ``None`` for defaults.
+        
+        Raises:
+            ValueError: If ``penalty`` is not positive and finite.
+            TypeError: If a constraint collection is not a list or tuple or contains
+                a non-callable item.
+        
+        Notes:
+            This implementation uses numerical derivatives, a regularised KKT
+            system, a basic line search, and a BFGS update based on objective
+            gradients. It is a simplified educational SQP variant.
+        """
+
         super().__init__(objective, config)
 
         if penalty <= 0 or not np.isfinite(penalty):
@@ -1286,6 +1613,28 @@ class SequentialQuadraticProgramming(Optimiser):
         self.penalty = penalty
 
     def minimise(self, x0: Array) -> OptimisationResult:
+
+        """Minimise the objective using the simplified SQP iteration.
+        
+        Args:
+            x0: Non-empty, finite one-dimensional initial parameter vector.
+        
+        Returns:
+            OptimisationResult: Final candidate and original objective value.
+                ``history`` contains accepted objective values. ``metadata`` contains
+                the final constraint violation and approximate Hessian matrix.
+        
+        Raises:
+            ValueError: If ``x0`` is invalid, constraint values or numerical
+                derivatives are invalid, or objective evaluations fail validation.
+            numpy.linalg.LinAlgError: The KKT solve is retried with least squares;
+                a failure of that fallback may propagate.
+        
+        Notes:
+            Convergence requires the internal stopping condition and final
+            feasibility check. The Hessian is an approximation, not an exact
+            Hessian of the Lagrangian.
+        """
 
         x = _validate_initial_point(x0)
         dimension = len(x)
@@ -1564,6 +1913,33 @@ class LinearProgramming(Optimiser):
         config: OptimisationConfig | None = None,
     ) -> None:
 
+        """Initialise a linear programme with finite box bounds.
+        
+        Args:
+            objective_coefficients: Non-empty finite one-dimensional coefficient
+                vector ``c`` defining the objective ``c @ x``.
+            A_ub: Optional two-dimensional inequality matrix in
+                ``A_ub @ x <= b_ub``. If omitted, no additional linear inequalities
+                are created.
+            b_ub: Right-hand-side vector matching the rows of ``A_ub`` when
+                ``A_ub`` is supplied.
+            bounds: Required ``(lower, upper)`` pair of finite scalar or
+                dimension-matched vector bounds. Every lower bound must be strictly
+                less than its upper bound.
+            config: Shared optimisation configuration, or ``None`` for defaults.
+        
+        Raises:
+            ValueError: If coefficients are empty, non-finite, or not one-dimensional;
+                if ``A_ub`` is not two-dimensional or has the wrong column count;
+                if ``b_ub`` does not match its rows; if linear data are non-finite;
+                or if bounds are missing or invalid.
+        
+        Notes:
+            The implementation uses a logarithmic barrier through
+            :class:`BarrierMethod`; it is not a simplex algorithm. A strictly
+            feasible initial point is required by ``minimise``.
+        """
+
         coefficients = np.asarray(
             objective_coefficients,
             dtype=float,
@@ -1618,6 +1994,23 @@ class LinearProgramming(Optimiser):
         return float(self.coefficients @ x)
 
     def minimise(self, x0: Array) -> OptimisationResult:
+
+        """Solve the configured linear programme from a strictly feasible point.
+        
+        Args:
+            x0: Non-empty, finite one-dimensional initial point with the same
+                dimension as ``objective_coefficients``. It must lie strictly
+                between all box bounds and strictly satisfy every linear inequality.
+        
+        Returns:
+            OptimisationResult: Result produced by the underlying
+                :class:`BarrierMethod`.
+        
+        Raises:
+            ValueError: If ``x0`` has the wrong dimension, is on/outside a box bound,
+                or is not strictly feasible for any linear inequality or bound.
+                Invalid constraint/objective evaluations may also raise ``ValueError``.
+        """
 
         x = _validate_initial_point(x0)
 
@@ -1693,6 +2086,35 @@ class QuadraticProgramming(Optimiser):
         config: OptimisationConfig | None = None,
     ) -> None:
 
+        """Initialise a convex quadratic programme with finite box bounds.
+        
+        Args:
+            Q: Finite square symmetric matrix defining the quadratic term.
+                It must be positive semidefinite within the implementation's
+                numerical tolerance.
+            c: Finite one-dimensional vector matching the dimension of ``Q``.
+            A_ub: Optional finite two-dimensional matrix for ``A_ub @ x <= b_ub``.
+                Its column count must match the dimension of ``Q``.
+            b_ub: Optional finite right-hand-side vector with one entry per row of
+                ``A_ub`` when ``A_ub`` is supplied.
+            bounds: Required ``(lower, upper)`` pair of finite scalar or
+                dimension-matched vector bounds, with every lower bound below its
+                corresponding upper bound.
+            config: Shared optimisation configuration, or ``None`` for defaults.
+        
+        Raises:
+            ValueError: If ``Q`` is not square, ``c`` has the wrong shape, inputs
+                contain non-finite values, ``Q`` is not symmetric or positive
+                semidefinite, linear constraints have incompatible shapes, or finite
+                bounds are missing/invalid.
+        
+        Notes:
+            The objective is ``0.5 * x.T @ Q @ x + c.T @ x``. The implementation
+            uses a logarithmic barrier through :class:`BarrierMethod`, not an active
+            set or quadratic-programming-specific solver. A strictly feasible
+            starting point is required.
+        """
+
         matrix = np.asarray(Q, dtype=float)
         vector = np.asarray(c, dtype=float)
 
@@ -1761,6 +2183,23 @@ class QuadraticProgramming(Optimiser):
         )
 
     def minimise(self, x0: Array) -> OptimisationResult:
+
+        """Solve the configured quadratic programme from a strictly feasible point.
+        
+        Args:
+            x0: Non-empty, finite one-dimensional initial point matching the
+                dimension of ``Q``. It must lie strictly inside every box bound and
+                satisfy every linear inequality strictly.
+        
+        Returns:
+            OptimisationResult: Result produced by the underlying
+                :class:`BarrierMethod`.
+        
+        Raises:
+            ValueError: If ``x0`` has the wrong dimension, is on/outside a box bound,
+                or is not strictly feasible for any linear inequality or bound.
+                Invalid constraint/objective evaluations may also raise ``ValueError``.
+        """
 
         x = _validate_initial_point(x0)
 

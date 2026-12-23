@@ -1,3 +1,12 @@
+"""Diagnostic utilities for numerical optimisation.
+
+This module provides finite-difference gradient checks, convergence and
+iteration comparisons, constraint-violation measurements, evaluation
+counting, sensitivity analyses, numerical-stability inspection and an
+optional comparison with SciPy. These utilities analyse optimisation runs;
+they do not implement optimisation algorithms themselves.
+"""
+
 from __future__ import annotations
 
 from typing import Callable, Sequence
@@ -16,7 +25,19 @@ GradientFunction = Callable[[Array], Array]
 # Shared validation helpers
 
 def _validate_vector(x: Array, name: str = "x") -> Array:
-    """Return a validated, finite, one-dimensional float array."""
+    """Validate and copy a finite one-dimensional real vector.
+
+    Args:
+        x: Input values to convert to floating-point form.
+        name: Name used in validation error messages.
+
+    Returns:
+        A copy of the validated vector.
+
+    Raises:
+        ValueError: If the input is complex, non-numeric, empty, non-finite or
+            not one-dimensional.
+    """
 
     raw = np.asarray(x)
 
@@ -41,7 +62,18 @@ def _validate_vector(x: Array, name: str = "x") -> Array:
 
 
 def _validate_positive_scalar(value: float, name: str) -> float:
-    """Validate a finite, strictly positive real scalar."""
+    """Convert a value to a finite, strictly positive float.
+
+    Args:
+        value: Scalar value to validate. Boolean values are rejected.
+        name: Parameter name used in validation error messages.
+
+    Returns:
+        The validated value as a float.
+
+    Raises:
+        ValueError: If the value is not convertible to a finite positive number.
+    """
 
     if isinstance(value, (bool, np.bool_)):
         raise ValueError(f"{name} must be a positive real number.")
@@ -63,7 +95,24 @@ def _evaluate_objective(
     objective: ObjectiveFunction,
     x: Array,
 ) -> float:
-    """Evaluate and validate a scalar objective value."""
+    """Evaluate an objective and validate its scalar result.
+
+    Args:
+        objective: Callable receiving a parameter vector.
+        x: Parameter vector passed to the objective.
+
+    Returns:
+        The objective value as a finite float.
+
+    Raises:
+        TypeError: If ``objective`` is not callable.
+        ValueError: If the objective result is complex or cannot be converted to
+            a numeric scalar.
+        FloatingPointError: If the objective returns a non-finite value.
+
+    Notes:
+        Exceptions raised by the objective itself are allowed to propagate.
+    """
 
     if not callable(objective):
         raise TypeError("objective must be callable.")
@@ -89,7 +138,17 @@ def _evaluate_objective(
 
 
 def _validate_result(result: OptimisationResult) -> None:
-    """Check the minimum interface required from an optimisation result."""
+    """Check the minimum result interface required by diagnostics.
+
+    Args:
+        result: Object expected to expose ``x``, ``fun``, ``iterations`` and
+            ``converged`` attributes.
+
+    Raises:
+        TypeError: If a required result attribute is missing.
+        ValueError: If ``result.x`` is not a valid finite vector.
+        FloatingPointError: If ``result.fun`` is non-finite.
+    """
 
     required = ("x", "fun", "iterations", "converged")
 
@@ -113,10 +172,27 @@ def numerical_gradient(
     x: Array,
     step: float = 1e-6,
 ) -> Array:
-    """
-    Estimate the gradient using central finite differences.
+    """Estimate an objective gradient using central finite differences.
 
-    The step is scaled by the magnitude of each coordinate.
+    Each coordinate's perturbation is ``step * max(1, abs(x[i]))``.
+
+    Args:
+        objective: Scalar objective function to differentiate numerically.
+        x: Non-empty finite parameter vector at which to estimate the gradient.
+        step: Positive finite base finite-difference step size.
+
+    Returns:
+        A floating-point vector containing the estimated partial derivatives.
+
+    Raises:
+        ValueError: If ``x`` or ``step`` is invalid, or objective outputs are not
+            real numeric scalars.
+        FloatingPointError: If an objective value or resulting gradient is
+            non-finite.
+
+    Notes:
+        The central-difference estimate requires two objective evaluations per
+        coordinate. The objective is not required to provide derivatives.
     """
 
     x = _validate_vector(x)
@@ -154,7 +230,28 @@ def check_gradient(
     step: float = 1e-6,
     tolerance: float = 1e-5,
 ) -> dict:
-    """Compare an analytical gradient against a numerical gradient."""
+    """Compare an analytical gradient with a central-difference estimate.
+
+    Args:
+        objective: Scalar objective function used for the numerical estimate.
+        analytical_gradient: Callable returning the analytical gradient at a
+            parameter vector.
+        x: Non-empty finite point at which both gradients are evaluated.
+        step: Positive finite finite-difference step passed to
+            :func:`numerical_gradient`.
+        tolerance: Positive relative-error threshold used for the pass/fail flag.
+
+    Returns:
+        A dictionary containing ``analytical_gradient``, ``numerical_gradient``,
+        ``absolute_error``, ``relative_error`` and boolean ``passed`` fields.
+        Errors are Euclidean norms; relative error is normalised by the larger
+        gradient norm, with a floor of ``1e-12``.
+
+    Raises:
+        TypeError: If ``analytical_gradient`` is not callable.
+        ValueError: If inputs or gradient shapes/values are invalid.
+        FloatingPointError: If either gradient contains non-finite values.
+    """
 
     if not callable(analytical_gradient):
         raise TypeError("analytical_gradient must be callable.")
@@ -209,11 +306,23 @@ def check_gradient(
 # Convergence analysis
 
 def convergence_rate(history: Sequence[float]) -> dict:
-    """
-    Estimate convergence behaviour from objective-value history.
+    """Summarise empirical changes in an objective-value history.
 
-    Uses ratios of successive absolute objective changes.
-    This is an empirical diagnostic, not a theoretical rate.
+    The reported convergence ratio is the final absolute change divided by the
+    previous absolute change, when that previous change is non-zero. This is a
+    local empirical diagnostic, not a theoretical convergence rate.
+
+    Args:
+        history: One-dimensional sequence of real objective values.
+
+    Returns:
+        A dictionary with iteration count, initial and final values, average and
+        final absolute changes, and an optional ``convergence_ratio``. Change and
+        ratio fields are ``None`` when insufficient history is available.
+
+    Raises:
+        ValueError: If history is complex, non-numeric or not one-dimensional.
+        FloatingPointError: If history contains non-finite values.
     """
 
     raw = np.asarray(history)
@@ -269,7 +378,21 @@ def convergence_rate(history: Sequence[float]) -> dict:
 def compare_convergence(
     results: Sequence[OptimisationResult],
 ) -> list[dict]:
-    """Compare convergence behaviour across optimisation results."""
+    """Build convergence summaries for multiple optimisation results.
+
+    Args:
+        results: Sequence of result-like objects exposing the attributes required
+            by :func:`_validate_result` and an objective ``history``.
+
+    Returns:
+        A list of dictionaries, one per input result, containing its index,
+        convergence flag, iteration count, final objective and history analysis.
+
+    Raises:
+        TypeError: If a result is missing required attributes.
+        ValueError: If a result vector or history has an invalid shape or value.
+        FloatingPointError: If a result objective or history is non-finite.
+    """
 
     comparisons = []
 
@@ -295,11 +418,31 @@ def constraint_violation(
     equality_constraints: Sequence[Callable[[Array], float]] = (),
     tolerance: float = 1e-8,
 ) -> dict:
-    """
-    Calculate constraint violations.
+    """Measure inequality and equality constraint violations at a point.
 
-    Inequality convention: g(x) <= 0
-    Equality convention: h(x) = 0
+    Inequalities use the convention ``g(x) <= 0`` and equalities use
+    ``h(x) = 0``. Each constraint must return a real scalar.
+
+    Args:
+        x: Non-empty finite parameter vector.
+        inequality_constraints: Sequence of callable inequality constraints.
+            Defaults to an empty sequence.
+        equality_constraints: Sequence of callable equality constraints.
+            Defaults to an empty sequence.
+        tolerance: Positive finite maximum violation accepted for feasibility.
+
+    Returns:
+        A dictionary containing raw constraint values, summed inequality and
+        equality violations, the maximum individual violation, and a boolean
+        ``feasible`` flag. Inequality violation is ``max(g(x), 0)`` and equality
+        violation is ``abs(h(x))``.
+
+    Raises:
+        TypeError: If either constraint collection is not a sequence or contains
+            a non-callable item.
+        ValueError: If ``x`` or ``tolerance`` is invalid, or a constraint returns
+            a non-real/non-numeric value.
+        FloatingPointError: If a constraint returns a non-finite value.
     """
 
     x = _validate_vector(x)
@@ -359,7 +502,21 @@ def constraint_violation(
 def compare_iterations(
     results: Sequence[OptimisationResult],
 ) -> list[dict]:
-    """Compare iteration counts across optimisation results."""
+    """Compare iteration counts and final outcomes across results.
+
+    Args:
+        results: Sequence of result-like objects exposing ``x``, ``fun``,
+            ``iterations`` and ``converged`` attributes.
+
+    Returns:
+        A list of dictionaries containing each result's index, iteration count,
+        convergence flag and final objective value.
+
+    Raises:
+        TypeError: If a result is missing a required attribute.
+        ValueError: If a result vector is invalid.
+        FloatingPointError: If a final objective is non-finite.
+    """
 
     comparisons = []
 
@@ -386,6 +543,14 @@ class FunctionEvaluationCounter:
     """
 
     def __init__(self, objective: ObjectiveFunction):
+        """Wrap a callable objective and initialise its attempt counter.
+
+        Args:
+            objective: Callable objective function to wrap.
+
+        Raises:
+            TypeError: If ``objective`` is not callable.
+        """
         if not callable(objective):
             raise TypeError("objective must be callable.")
 
@@ -393,11 +558,31 @@ class FunctionEvaluationCounter:
         self.count = 0
 
     def __call__(self, x: Array) -> float:
+        """Evaluate the wrapped objective and count this evaluation attempt.
+
+        Args:
+            x: Parameter vector passed to the wrapped objective.
+
+        Returns:
+            The wrapped objective's validated finite scalar value as a float.
+
+        Raises:
+            ValueError: If the objective returns a complex or non-numeric scalar.
+            FloatingPointError: If the objective returns a non-finite value.
+
+        Notes:
+            The counter increments before the objective is called, so failed calls
+            are included in ``count``. Exceptions raised by the wrapped objective
+            propagate unchanged.
+        """
         self.count += 1
         return _evaluate_objective(self.objective, x)
 
     def reset(self) -> None:
-        """Reset the evaluation counter."""
+        """Reset the number of attempted objective evaluations.
+
+        After this call, ``count`` is zero.
+        """
         self.count = 0
 
 # Sensitivity to initial conditions
@@ -406,10 +591,28 @@ def analyse_initial_conditions(
     optimiser_factory: Callable[[], object],
     initial_points: Sequence[Array],
 ) -> list[dict]:
-    """
-    Run a fresh optimiser from each starting point.
+    """Run an optimiser independently from each supplied starting point.
 
-    The optimiser must provide a minimise(x0) method.
+    A fresh optimiser is created by ``optimiser_factory`` for every point. Each
+    instance must provide a callable ``minimise(x0)`` method.
+
+    Args:
+        optimiser_factory: Zero-argument callable that creates a new optimiser.
+        initial_points: Sequence of non-empty finite starting vectors.
+
+    Returns:
+        A list of dictionaries containing each initial point, final point, final
+        objective value, iteration count and convergence flag.
+
+    Raises:
+        TypeError: If the factory is not callable or an optimiser lacks a callable
+            ``minimise`` method.
+        ValueError: If a starting point or returned result vector is invalid.
+        FloatingPointError: If a returned objective value is non-finite.
+
+    Notes:
+        The factory should return an independent optimiser instance on each call
+        if runs are intended to be independent.
     """
 
     if not callable(optimiser_factory):
@@ -447,10 +650,27 @@ def analyse_hyperparameters(
     parameter_values: Sequence[float],
     initial_point: Array,
 ) -> list[dict]:
-    """
-    Test the effect of one hyperparameter on optimisation.
+    """Measure the effect of one positive hyperparameter across separate runs.
 
-    A fresh optimiser is created for every parameter value.
+    A fresh optimiser is constructed for each value in ``parameter_values``.
+
+    Args:
+        optimiser_factory: Callable accepting one float and returning an optimiser
+            with a callable ``minimise(x0)`` method.
+        parameter_values: Sequence of finite, strictly positive parameter values.
+        initial_point: Non-empty finite starting parameter vector reused for each
+            run (passed as a copy).
+
+    Returns:
+        A list of dictionaries containing the parameter value, final objective,
+        iteration count, convergence flag and final point for each run.
+
+    Raises:
+        TypeError: If the factory is not callable or an optimiser lacks a callable
+            ``minimise`` method.
+        ValueError: If a parameter, initial point or returned result vector is
+            invalid.
+        FloatingPointError: If a returned objective value is non-finite.
     """
 
     if not callable(optimiser_factory):
@@ -488,10 +708,19 @@ def analyse_hyperparameters(
 # Numerical stability
 
 def check_numerical_stability(values: Array) -> dict:
-    """
-    Inspect values for NaN, infinity and large magnitudes.
+    """Inspect an array for non-finite values and large finite magnitudes.
 
-    Non-finite values are reported rather than rejected.
+    Args:
+        values: Real numeric array or array-like input. Non-finite entries are
+            reported rather than treated as an error.
+
+    Returns:
+        A dictionary reporting NaN/infinity presence, whether all entries are
+        finite, and the minimum, maximum and maximum absolute finite values.
+        Numeric summary fields are ``None`` when no finite entries are present.
+
+    Raises:
+        ValueError: If values are complex or cannot be converted to real numbers.
     """
 
     raw = np.asarray(values)
@@ -534,10 +763,27 @@ def compare_with_scipy(
     initial_point: Array,
     method: str = "BFGS",
 ) -> dict:
-    """
-    Optionally compare minimisation against SciPy.
+    """Run an optional SciPy minimisation for comparison.
 
-    SciPy is imported only when this function is called.
+    SciPy is imported only when this function is called, so it is not required
+    for importing or using the diagnostics module.
+
+    Args:
+        objective: Callable scalar objective function.
+        initial_point: Non-empty finite starting parameter vector.
+        method: Non-empty SciPy ``optimize.minimize`` method name; defaults to
+            ``"BFGS"``.
+
+    Returns:
+        A dictionary containing the method name, final point, final objective,
+        iteration count, function-evaluation count, convergence flag and message.
+
+    Raises:
+        TypeError: If the objective is not callable.
+        ValueError: If the method name or initial point is invalid.
+        ImportError: If SciPy is not installed.
+        RuntimeError: If SciPy returns incomplete result data.
+        FloatingPointError: If SciPy returns a non-finite objective.
     """
 
     if not callable(objective):

@@ -125,11 +125,31 @@ def numerical_gradient(
     x: Array,
     epsilon: float = 1e-5,
 ) -> Array:
-    """Calculate a central finite-difference gradient.
-
-    The step is scaled separately for each coordinate:
-        h_i = epsilon * max(1, abs(x_i))
-    """
+    """Calculate a numerical gradient using central finite differences.
+    
+    Each coordinate is perturbed in both directions and the corresponding
+    objective values are used to estimate the partial derivative. The step for
+    coordinate ``i`` is ``epsilon * max(1, abs(x[i]))``.
+    
+    Args:
+        objective: Callable objective function to minimise.
+        x: Non-empty, finite, one-dimensional point at which to evaluate the
+            gradient.
+        epsilon: Positive finite base step size used by the finite-difference
+            approximation.
+    
+    Returns:
+        A one-dimensional NumPy array containing the estimated gradient.
+    
+    Raises:
+        TypeError: If ``objective`` is not callable.
+        ValueError: If the point or step size is invalid, an objective evaluation
+            is invalid, or the resulting gradient is non-finite.
+    
+    Notes:
+        The objective is evaluated twice per coordinate. The accuracy and
+        stability of the estimate depend on the step size and the numerical
+        behaviour of the objective function."""
     if not callable(objective):
         raise TypeError("objective must be callable.")
 
@@ -168,7 +188,31 @@ def numerical_hessian(
     x: Array,
     epsilon: float = 1e-4,
 ) -> Array:
-    """Calculate a symmetric Hessian using finite differences of gradients."""
+    """Calculate a symmetric numerical Hessian matrix.
+    
+    The Hessian is estimated by taking central finite differences of numerical
+    gradients. The resulting matrix is explicitly symmetrised before it is
+    returned.
+    
+    Args:
+        objective: Callable objective function to minimise.
+        x: Non-empty, finite, one-dimensional point at which to evaluate the
+            Hessian.
+        epsilon: Positive finite step size passed to the outer finite-difference
+            calculation. Numerical gradients use their default step size.
+    
+    Returns:
+        A square NumPy array containing the estimated Hessian.
+    
+    Raises:
+        TypeError: If ``objective`` is not callable.
+        ValueError: If the point, step size, objective evaluations, or resulting
+            Hessian are invalid or non-finite.
+    
+    Notes:
+        This calculation is computationally expensive because it repeatedly
+        evaluates numerical gradients. Its cost grows rapidly with the number
+        of variables, and finite-difference error can affect the estimate."""
     if not callable(objective):
         raise TypeError("objective must be callable.")
 
@@ -265,9 +309,36 @@ def _backtracking(
 
 
 class GradientDescent(Optimiser):
-    """Standard batch gradient descent."""
+    """Standard batch gradient descent using numerical derivatives.
+    
+    At each iteration, the objective gradient is estimated with
+    :func:`numerical_gradient`, and the point is updated using the configured
+    learning rate. The method stops when the gradient norm reaches the configured
+    tolerance or the iteration limit is reached.
+    
+    Args:
+        objective: Callable objective function to minimise.
+        config: Optional optimisation configuration. When omitted, the base
+            optimiser supplies its default configuration.
+    
+    Notes:
+        This class does not accept an analytical-gradient callback. It uses
+        numerical differentiation for every gradient calculation. The learning
+        rate is fixed and may need adjustment for the objective being minimised."""
 
     def minimise(self, x0: Array) -> OptimisationResult:
+        """Minimise the objective starting from an initial point.
+        
+        Args:
+            x0: Initial non-empty, finite, one-dimensional point.
+        
+        Returns:
+            The optimisation result, including the final point and objective value.
+        
+        Raises:
+            ValueError: If the initial point or an objective/gradient evaluation is
+                invalid or non-finite."""
+
         x = _validate_point(x0)
         history = []
 
@@ -300,10 +371,29 @@ class GradientDescent(Optimiser):
 
 
 class StochasticGradientDescent(Optimiser):
-    """Stochastic gradient descent using individual sample gradients.
-
-    gradient_function must accept (x, sample_index).
-    """
+    """Stochastic gradient descent using one randomly selected sample per update.
+    
+    The supplied gradient callback is evaluated for a single sample selected
+    uniformly from ``range(sample_count)``. Sampling uses a NumPy random
+    generator initialised from ``config.seed``.
+    
+    Args:
+        objective: Full objective function evaluated for reporting the objective
+            history and final result.
+        sample_count: Positive number of available samples.
+        gradient_function: Callable accepting ``(x, sample_index)`` and returning
+            a gradient with the same shape as ``x``.
+        config: Optional optimisation configuration controlling the iteration
+            limit, tolerance, learning rate, and random seed.
+    
+    Raises:
+        TypeError: If ``gradient_function`` is not callable.
+        ValueError: If ``sample_count`` is not a positive integer.
+    
+    Notes:
+        The callback is responsible for computing a suitable sample gradient.
+        The implementation validates that each returned gradient is finite,
+        real-valued, and has the same shape as the current point."""
 
     def __init__(
         self,
@@ -312,6 +402,19 @@ class StochasticGradientDescent(Optimiser):
         gradient_function: Callable[[Array, int], Array],
         config: OptimisationConfig | None = None,
     ) -> None:
+        """Initialise stochastic gradient descent.
+        
+        Args:
+            objective: Full objective function to minimise and report.
+            sample_count: Positive number of samples available for selection.
+            gradient_function: Callback with signature ``gradient_function(x, sample_index)``.
+                It must return a gradient matching the shape of ``x``.
+            config: Optional optimisation configuration.
+        
+        Raises:
+            TypeError: If the gradient callback is not callable.
+            ValueError: If ``sample_count`` is not a positive integer."""
+
         super().__init__(objective, config)
 
         self.sample_count = _validate_positive_integer(
@@ -324,6 +427,18 @@ class StochasticGradientDescent(Optimiser):
         self.gradient_function = gradient_function
 
     def minimise(self, x0: Array) -> OptimisationResult:
+        """Minimise the objective using randomly selected individual samples.
+        
+        Args:
+            x0: Initial non-empty, finite, one-dimensional point.
+        
+        Returns:
+            The optimisation result. The history records the full objective value
+            after each stochastic update.
+        
+        Raises:
+            ValueError: If the initial point or a callback gradient is invalid."""
+
         x = _validate_point(x0)
         rng = np.random.default_rng(self.config.seed)
         history = []
@@ -354,10 +469,29 @@ class StochasticGradientDescent(Optimiser):
 
 
 class MiniBatchGradientDescent(Optimiser):
-    """Gradient descent using randomly selected mini-batches.
-
-    gradient_function must accept (x, batch_indices).
-    """
+    """Mini-batch gradient descent using randomly selected batches.
+    
+    Each update selects ``batch_size`` distinct sample indices without
+    replacement and passes them to the supplied gradient callback. A seeded
+    NumPy generator controls the batch selection.
+    
+    Args:
+        objective: Full objective function to minimise and report.
+        sample_count: Positive number of available samples.
+        batch_size: Positive number of distinct samples selected per update; it
+            cannot exceed ``sample_count``.
+        gradient_function: Callable accepting ``(x, batch_indices)`` and returning
+            a gradient with the same shape as ``x``.
+        config: Optional optimisation configuration.
+    
+    Raises:
+        TypeError: If ``gradient_function`` is not callable.
+        ValueError: If either count is invalid or ``batch_size`` exceeds
+            ``sample_count``.
+    
+    Notes:
+        The callback is responsible for calculating the batch gradient. Returned
+        gradients are checked for shape, real values, and finiteness."""
 
     def __init__(
         self,
@@ -367,6 +501,22 @@ class MiniBatchGradientDescent(Optimiser):
         gradient_function: Callable[[Array, NDArray[np.int64]], Array],
         config: OptimisationConfig | None = None,
     ) -> None:
+        """Initialise mini-batch gradient descent.
+        
+        Args:
+            objective: Full objective function to minimise and report.
+            sample_count: Positive number of available samples.
+            batch_size: Number of distinct samples selected for each update.
+            gradient_function: Callback with signature
+                ``gradient_function(x, batch_indices)``. It must return a gradient
+                matching the shape of ``x``.
+            config: Optional optimisation configuration.
+        
+        Raises:
+            TypeError: If the gradient callback is not callable.
+            ValueError: If a count is not positive or the batch size exceeds the
+                sample count."""
+
         super().__init__(objective, config)
 
         self.sample_count = _validate_positive_integer(
@@ -385,6 +535,18 @@ class MiniBatchGradientDescent(Optimiser):
         self.gradient_function = gradient_function
 
     def minimise(self, x0: Array) -> OptimisationResult:
+        """Minimise the objective using randomly selected mini-batches.
+        
+        Args:
+            x0: Initial non-empty, finite, one-dimensional point.
+        
+        Returns:
+            The optimisation result. The history records the full objective value
+            after each mini-batch update.
+        
+        Raises:
+            ValueError: If the initial point or a callback gradient is invalid."""
+
         x = _validate_point(x0)
         rng = np.random.default_rng(self.config.seed)
         history = []
@@ -422,7 +584,23 @@ class MiniBatchGradientDescent(Optimiser):
 
 
 class Momentum(GradientDescent):
-    """Gradient descent with classical momentum."""
+    """Gradient descent with classical momentum.
+    
+    The update combines the current numerical gradient with the previous
+    velocity, scaled by ``momentum``. This can smooth updates and influence the
+    search direction across iterations.
+    
+    Args:
+        objective: Callable objective function to minimise.
+        momentum: Momentum coefficient in the interval ``[0, 1)``.
+        config: Optional optimisation configuration.
+    
+    Raises:
+        ValueError: If ``momentum`` is not a finite real value in ``[0, 1)``.
+    
+    Notes:
+        Gradients are calculated numerically. The learning rate and momentum
+        coefficient jointly affect the update behaviour."""
 
     def __init__(
         self,
@@ -430,10 +608,31 @@ class Momentum(GradientDescent):
         momentum: float = 0.9,
         config: OptimisationConfig | None = None,
     ) -> None:
+        """Initialise gradient descent with classical momentum.
+        
+        Args:
+            objective: Callable objective function to minimise.
+            momentum: Momentum coefficient in the interval ``[0, 1)``.
+            config: Optional optimisation configuration.
+        
+        Raises:
+            ValueError: If ``momentum`` is not finite or is outside ``[0, 1)``."""
+
         super().__init__(objective, config)
         self.momentum = _validate_unit_interval(momentum, "momentum")
 
     def minimise(self, x0: Array) -> OptimisationResult:
+        """Minimise the objective using classical momentum updates.
+        
+        Args:
+            x0: Initial non-empty, finite, one-dimensional point.
+        
+        Returns:
+            The optimisation result.
+        
+        Raises:
+            ValueError: If the initial point or a numerical gradient is invalid."""
+
         x = _validate_point(x0)
         velocity = np.zeros_like(x)
         history = []
@@ -461,9 +660,34 @@ class Momentum(GradientDescent):
 
 
 class NesterovAcceleratedGradient(Momentum):
-    """Nesterov accelerated gradient descent."""
+    """Gradient descent with Nesterov-style lookahead acceleration.
+    
+    The gradient is evaluated at a lookahead point formed from the current
+    position and momentum velocity. The resulting gradient is then used to update
+    the velocity and position.
+    
+    Args:
+        objective: Callable objective function to minimise.
+        momentum: Momentum coefficient in the interval ``[0, 1)``.
+        config: Optional optimisation configuration.
+    
+    Notes:
+        The constructor and momentum validation are inherited from
+        :class:`Momentum`. Gradients are evaluated numerically at the lookahead
+        point."""
 
     def minimise(self, x0: Array) -> OptimisationResult:
+        """Minimise the objective using Nesterov accelerated updates.
+        
+        Args:
+            x0: Initial non-empty, finite, one-dimensional point.
+        
+        Returns:
+            The optimisation result.
+        
+        Raises:
+            ValueError: If the initial point or a numerical gradient is invalid."""
+
         x = _validate_point(x0)
         velocity = np.zeros_like(x)
         history = []
@@ -500,7 +724,22 @@ class NesterovAcceleratedGradient(Momentum):
 
 
 class Adagrad(GradientDescent):
-    """Adaptive gradient algorithm."""
+    """Adaptive gradient descent with a cumulative squared-gradient accumulator.
+    
+    The squared gradient is accumulated coordinate-wise, and each update is
+    scaled by the square root of that accumulator plus ``epsilon``.
+    
+    Args:
+        objective: Callable objective function to minimise.
+        epsilon: Positive finite stabilising constant added to the denominator.
+        config: Optional optimisation configuration.
+    
+    Raises:
+        ValueError: If ``epsilon`` is not a positive finite real number.
+    
+    Notes:
+        Gradients are calculated numerically. Since the accumulator is cumulative,
+        effective coordinate-wise step sizes can continue to decrease over time."""
 
     def __init__(
         self,
@@ -508,12 +747,30 @@ class Adagrad(GradientDescent):
         epsilon: float = 1e-8,
         config: OptimisationConfig | None = None,
     ) -> None:
+        """Initialise Adagrad.
+        
+        Args:
+            objective: Callable objective function to minimise.
+            epsilon: Positive finite stabilising constant.
+            config: Optional optimisation configuration.
+        
+        Raises:
+            ValueError: If ``epsilon`` is not positive and finite."""
+
         super().__init__(objective, config)
         self.epsilon = _validate_real(
             epsilon, "epsilon", minimum=0.0, minimum_inclusive=False
         )
 
     def minimise(self, x0: Array) -> OptimisationResult:
+        """Minimise the objective using Adagrad updates.
+        
+        Args:
+            x0: Initial non-empty, finite, one-dimensional point.
+        
+        Returns:
+            The optimisation result."""
+
         x = _validate_point(x0)
         accumulated = np.zeros_like(x)
         history = []
@@ -544,7 +801,24 @@ class Adagrad(GradientDescent):
 
 
 class RMSProp(GradientDescent):
-    """RMSProp adaptive gradient algorithm."""
+    """Adaptive gradient descent using an exponential moving average of squared gradients.
+    
+    The moving average is updated using ``decay_rate`` and is used to scale each
+    coordinate's gradient update.
+    
+    Args:
+        objective: Callable objective function to minimise.
+        decay_rate: Moving-average coefficient in the interval ``[0, 1)``.
+        epsilon: Positive finite stabilising constant added to the denominator.
+        config: Optional optimisation configuration.
+    
+    Raises:
+        ValueError: If ``decay_rate`` or ``epsilon`` is outside its permitted
+            range.
+    
+    Notes:
+        Gradients are calculated numerically. The decay rate controls how quickly
+        the squared-gradient average responds to recent values."""
 
     def __init__(
         self,
@@ -553,6 +827,17 @@ class RMSProp(GradientDescent):
         epsilon: float = 1e-8,
         config: OptimisationConfig | None = None,
     ) -> None:
+        """Initialise RMSProp.
+        
+        Args:
+            objective: Callable objective function to minimise.
+            decay_rate: Moving-average coefficient in the interval ``[0, 1)``.
+            epsilon: Positive finite stabilising constant.
+            config: Optional optimisation configuration.
+        
+        Raises:
+            ValueError: If either numeric parameter is invalid."""
+
         super().__init__(objective, config)
 
         self.decay_rate = _validate_unit_interval(decay_rate, "decay_rate")
@@ -561,6 +846,14 @@ class RMSProp(GradientDescent):
         )
 
     def minimise(self, x0: Array) -> OptimisationResult:
+        """Minimise the objective using RMSProp updates.
+        
+        Args:
+            x0: Initial non-empty, finite, one-dimensional point.
+        
+        Returns:
+            The optimisation result."""
+
         x = _validate_point(x0)
         average_squared = np.zeros_like(x)
         history = []
@@ -595,7 +888,26 @@ class RMSProp(GradientDescent):
 
 
 class Adam(GradientDescent):
-    """Adaptive Moment Estimation (Adam)."""
+    """Adaptive Moment Estimation (Adam) optimiser.
+    
+    Adam maintains exponential moving averages of the gradient and squared
+    gradient, applies bias correction, and uses the corrected moments to scale
+    updates.
+    
+    Args:
+        objective: Callable objective function to minimise.
+        beta1: First-moment decay coefficient in the interval ``[0, 1)``.
+        beta2: Second-moment decay coefficient in the interval ``[0, 1)``.
+        epsilon: Positive finite stabilising constant.
+        config: Optional optimisation configuration.
+    
+    Raises:
+        ValueError: If either decay coefficient is outside ``[0, 1)`` or
+            ``epsilon`` is not positive and finite.
+    
+    Notes:
+        Gradients are calculated numerically. Adam uses a fixed learning rate
+        from the optimisation configuration."""
 
     def __init__(
         self,
@@ -605,6 +917,18 @@ class Adam(GradientDescent):
         epsilon: float = 1e-8,
         config: OptimisationConfig | None = None,
     ) -> None:
+        """Initialise Adam.
+        
+        Args:
+            objective: Callable objective function to minimise.
+            beta1: First-moment decay coefficient in the interval ``[0, 1)``.
+            beta2: Second-moment decay coefficient in the interval ``[0, 1)``.
+            epsilon: Positive finite stabilising constant.
+            config: Optional optimisation configuration.
+        
+        Raises:
+            ValueError: If a decay coefficient or ``epsilon`` is invalid."""
+
         super().__init__(objective, config)
 
         self.beta1 = _validate_unit_interval(beta1, "beta1")
@@ -618,6 +942,21 @@ class Adam(GradientDescent):
         x0: Array,
         weight_decay: float = 0.0,
     ) -> OptimisationResult:
+        """Run the shared Adam update loop, optionally applying decoupled weight decay.
+        
+        Args:
+            x0: Initial non-empty, finite, one-dimensional point.
+            weight_decay: Non-negative finite coefficient applied directly to the
+                current parameters in each update. The default of zero gives the
+                standard Adam update.
+        
+        Returns:
+            The optimisation result.
+        
+        Raises:
+            ValueError: If the initial point, objective evaluation, or numerical
+                gradient is invalid."""
+
         x = _validate_point(x0)
         first = np.zeros_like(x)
         second = np.zeros_like(x)
@@ -661,11 +1000,37 @@ class Adam(GradientDescent):
         )
 
     def minimise(self, x0: Array) -> OptimisationResult:
+        """Minimise the objective using standard Adam updates.
+        
+        Args:
+            x0: Initial non-empty, finite, one-dimensional point.
+        
+        Returns:
+            The optimisation result."""
+
         return self._minimise_adam(x0)
 
 
 class AdamW(Adam):
-    """Adam with decoupled weight decay."""
+    """Adam with decoupled weight decay.
+    
+    This class reuses Adam's moment estimates and bias correction, while applying
+    the weight-decay term separately from the adaptive gradient component.
+    
+    Args:
+        objective: Callable objective function to minimise.
+        weight_decay: Non-negative finite weight-decay coefficient.
+        config: Optional optimisation configuration.
+        kwargs (dict): Additional Adam parameters, such as ``beta1``, ``beta2``,
+            and ``epsilon``. These are passed to the :class:`Adam` constructor.
+    
+    Raises:
+        ValueError: If ``weight_decay`` is negative, non-finite, or boolean, or
+            if an Adam parameter is invalid.
+    
+    Notes:
+        Weight decay is applied in the shared Adam update loop. It is decoupled
+        from the adaptive moment calculation."""
 
     def __init__(
         self,
@@ -674,6 +1039,17 @@ class AdamW(Adam):
         config: OptimisationConfig | None = None,
         **kwargs,
     ) -> None:
+        """Initialise AdamW.
+        
+        Args:
+            objective: Callable objective function to minimise.
+            weight_decay: Non-negative finite weight-decay coefficient.
+            config: Optional optimisation configuration.
+            **kwargs: Additional keyword arguments forwarded to :class:`Adam`.
+        
+        Raises:
+            ValueError: If ``weight_decay`` or a forwarded Adam parameter is invalid."""
+
         super().__init__(objective, config=config, **kwargs)
 
         if isinstance(weight_decay, (bool, np.bool_)):
@@ -690,6 +1066,14 @@ class AdamW(Adam):
             raise ValueError("weight_decay must be non-negative and finite.")
 
     def minimise(self, x0: Array) -> OptimisationResult:
+        """Minimise the objective using AdamW updates.
+        
+        Args:
+            x0: Initial non-empty, finite, one-dimensional point.
+        
+        Returns:
+            The optimisation result."""
+
         return self._minimise_adam(x0, self.weight_decay)
 
 
@@ -697,7 +1081,24 @@ class AdamW(Adam):
 
 
 class BFGS(GradientDescent):
-    """BFGS quasi-Newton optimisation using an inverse-Hessian estimate."""
+    """BFGS quasi-Newton optimisation using an inverse-Hessian approximation.
+    
+    The method uses numerical gradients and updates an inverse-Hessian estimate
+    from successive point and gradient differences. An Armijo backtracking line
+    search can be enabled to select a descent step.
+    
+    Args:
+        objective: Callable objective function to minimise.
+        line_search: Whether to use Armijo backtracking for step selection.
+        config: Optional optimisation configuration.
+    
+    Raises:
+        ValueError: If ``line_search`` is not boolean.
+    
+    Notes:
+        The inverse-Hessian approximation is reset when the proposed direction
+        is not a descent direction or the curvature update is unsuitable.
+        Memory use grows quadratically with the number of variables."""
 
     def __init__(
         self,
@@ -705,6 +1106,16 @@ class BFGS(GradientDescent):
         line_search: bool = True,
         config: OptimisationConfig | None = None,
     ) -> None:
+        """Initialise BFGS.
+        
+        Args:
+            objective: Callable objective function to minimise.
+            line_search: Whether to use Armijo backtracking.
+            config: Optional optimisation configuration.
+        
+        Raises:
+            ValueError: If ``line_search`` is not a boolean."""
+
         super().__init__(objective, config)
 
         if not isinstance(line_search, (bool, np.bool_)):
@@ -713,6 +1124,18 @@ class BFGS(GradientDescent):
         self.line_search = bool(line_search)
 
     def minimise(self, x0: Array) -> OptimisationResult:
+        """Minimise the objective using BFGS updates.
+        
+        Args:
+            x0: Initial non-empty, finite, one-dimensional point.
+        
+        Returns:
+            The optimisation result.
+        
+        Notes:
+            If line search is enabled and no acceptable descent step is found, the
+            method returns a non-converged result with a line-search failure message."""
+
         x = _validate_point(x0)
         n = x.size
         inverse_hessian = np.eye(n)
@@ -784,7 +1207,24 @@ class BFGS(GradientDescent):
 
 
 class LBFGS(GradientDescent):
-    """Limited-memory BFGS quasi-Newton optimisation."""
+    """Limited-memory BFGS quasi-Newton optimisation.
+    
+    L-BFGS approximates the inverse-Hessian action using a bounded history of
+    recent point and gradient differences rather than storing a full matrix.
+    The implementation uses Armijo backtracking to select descent steps.
+    
+    Args:
+        objective: Callable objective function to minimise.
+        memory: Positive maximum number of correction pairs retained.
+        config: Optional optimisation configuration.
+    
+    Raises:
+        ValueError: If ``memory`` is not a positive integer.
+    
+    Notes:
+        Gradients are calculated numerically. The memory parameter controls the
+        number of stored correction pairs and therefore the additional storage
+        required by the method."""
 
     def __init__(
         self,
@@ -792,10 +1232,33 @@ class LBFGS(GradientDescent):
         memory: int = 10,
         config: OptimisationConfig | None = None,
     ) -> None:
+        """Initialise L-BFGS.
+        
+        Args:
+            objective: Callable objective function to minimise.
+            memory: Positive maximum number of correction pairs retained.
+            config: Optional optimisation configuration.
+        
+        Raises:
+            ValueError: If ``memory`` is not a positive integer."""
+
         super().__init__(objective, config)
         self.memory = _validate_positive_integer(memory, "memory")
 
     def minimise(self, x0: Array) -> OptimisationResult:
+        """Minimise the objective using limited-memory BFGS updates.
+        
+        Args:
+            x0: Initial non-empty, finite, one-dimensional point.
+        
+        Returns:
+            The optimisation result, including the number of stored correction pairs
+            in metadata when returned by the implementation.
+        
+        Notes:
+            The method uses Armijo backtracking. If no acceptable descent step is
+            found, it returns a non-converged result."""
+
         x = _validate_point(x0)
         s_history: list[Array] = []
         y_history: list[Array] = []
@@ -900,9 +1363,34 @@ LBFGSOptimiser = LBFGS
 
 
 class ConjugateGradient(GradientDescent):
-    """Nonlinear conjugate gradient using Polak-Ribiere+."""
+    """Nonlinear conjugate gradient using the Polak-Ribiere+ update.
+    
+    The search direction is formed from the new negative gradient and a
+    non-negative conjugacy coefficient. A backtracking line search is used, and
+    the direction is reset to steepest descent when it is not a descent direction.
+    
+    Args:
+        objective: Callable objective function to minimise.
+        config: Optional optimisation configuration.
+    
+    Notes:
+        Gradients are calculated numerically. This is a nonlinear method, rather
+        than the linear conjugate-gradient solver for symmetric positive-definite
+        systems."""
 
     def minimise(self, x0: Array) -> OptimisationResult:
+        """Minimise the objective using nonlinear conjugate-gradient updates.
+        
+        Args:
+            x0: Initial non-empty, finite, one-dimensional point.
+        
+        Returns:
+            The optimisation result.
+        
+        Notes:
+            If backtracking cannot find an acceptable descent step, the method returns
+            a non-converged result with a line-search failure message."""
+
         x = _validate_point(x0)
         gradient = numerical_gradient(self.objective, x)
         direction = -gradient
@@ -964,11 +1452,26 @@ class ConjugateGradient(GradientDescent):
 
 
 class NewtonMethod(GradientDescent):
-    """Newton's method with a numerical Hessian.
-
-    A small diagonal regularisation is applied when the Hessian
-    is not positive definite or cannot be solved reliably.
-    """
+    """Newton optimisation using numerical gradients and a numerical Hessian.
+    
+    The Hessian is estimated by finite differences. The method attempts to solve
+    a regularised Newton system, increasing diagonal damping when necessary, and
+    falls back to the negative gradient if a suitable Newton direction cannot be
+    obtained. Armijo backtracking selects the step.
+    
+    Args:
+        objective: Callable objective function to minimise.
+        hessian_epsilon: Positive finite step size used by the numerical Hessian.
+        regularisation: Non-negative finite initial diagonal regularisation.
+        config: Optional optimisation configuration.
+    
+    Raises:
+        ValueError: If either numerical parameter is outside its permitted range.
+    
+    Notes:
+        Hessian estimation is expensive and can be sensitive to finite-difference
+        error. The regularisation and fallback improve robustness but do not
+        guarantee convergence."""
 
     def __init__(
         self,
@@ -977,6 +1480,19 @@ class NewtonMethod(GradientDescent):
         regularisation: float = 1e-8,
         config: OptimisationConfig | None = None,
     ) -> None:
+        """Initialise Newton's method.
+        
+        Args:
+            objective: Callable objective function to minimise.
+            hessian_epsilon: Positive finite finite-difference step size for the
+                Hessian.
+            regularisation: Non-negative finite initial diagonal regularisation.
+            config: Optional optimisation configuration.
+        
+        Raises:
+            ValueError: If ``hessian_epsilon`` is not positive and finite or
+                ``regularisation`` is negative or non-finite."""
+
         super().__init__(objective, config)
 
         self.hessian_epsilon = _validate_real(
@@ -990,6 +1506,19 @@ class NewtonMethod(GradientDescent):
         )
 
     def minimise(self, x0: Array) -> OptimisationResult:
+        """Minimise the objective using regularised Newton updates.
+        
+        Args:
+            x0: Initial non-empty, finite, one-dimensional point.
+        
+        Returns:
+            The optimisation result.
+        
+        Notes:
+            The implementation uses numerical derivatives, diagonal damping, a
+            gradient-descent fallback direction, and Armijo backtracking. Failure to
+            find an acceptable step produces a non-converged result."""
+
         x = _validate_point(x0)
         history = []
 
@@ -1058,9 +1587,31 @@ class NewtonMethod(GradientDescent):
 
 
 class CoordinateDescent(GradientDescent):
-    """Coordinate descent using one-dimensional gradient updates."""
+    """Coordinate descent using numerical one-dimensional gradient updates.
+    
+    Each iteration visits the coordinates in order. For each coordinate, the
+    corresponding component of the numerical gradient defines a direction along
+    that coordinate, and backtracking is used to select an update step.
+    
+    Args:
+        objective: Callable objective function to minimise.
+        config: Optional optimisation configuration.
+    
+    Notes:
+        A full numerical gradient is evaluated for each coordinate update, so the
+        method can require many objective evaluations. The stopping test is based
+        on the movement over a complete coordinate sweep."""
 
     def minimise(self, x0: Array) -> OptimisationResult:
+        """Minimise the objective by updating one coordinate at a time.
+        
+        Args:
+            x0: Initial non-empty, finite, one-dimensional point.
+        
+        Returns:
+            The optimisation result. The movement over the final coordinate sweep is
+            included in metadata when convergence is detected."""
+
         x = _validate_point(x0)
         history = []
 

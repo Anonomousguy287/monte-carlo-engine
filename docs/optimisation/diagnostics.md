@@ -2,30 +2,52 @@
 
 This module provides tools for inspecting and analysing optimisation algorithms and their results.
 
-Diagnostics can help identify numerical issues, assess convergence behaviour and compare the performance of different optimisation methods.
+The diagnostic utilities help assess derivative accuracy, constraint satisfaction, convergence behaviour, numerical stability and the effects of algorithm configuration. They can also support comparisons between optimisation methods and help identify potential issues during an optimisation run.
 
 ## Available tools
 
-The module includes utilities for:
+The module includes utilities for several aspects of optimisation analysis:
 
-- **Derivative checking:** checking calculated derivatives against numerical approximations.
-- **Constraint inspection:** examining constraint violations for candidate solutions.
-- **Convergence comparison:** comparing convergence histories and iteration counts.
-- **Objective evaluation counting:** tracking the number of objective function evaluations.
-- **Initial-condition analysis:** studying how starting points affect optimisation behaviour.
-- **Hyperparameter analysis:** examining the effect of algorithm configuration settings.
-- **Numerical stability inspection:** investigating numerical behaviour during optimisation.
-- **SciPy comparison:** optionally comparing results with supported SciPy optimisation methods.
+- **Derivative checking:** compares calculated derivatives with numerical approximations to help identify errors in gradient implementations.
+- **Constraint inspection:** evaluates constraint violations for candidate solutions to assess whether constraints are satisfied.
+- **Convergence comparison:** compares optimisation histories and iteration counts to examine how different methods progress.
+- **Objective evaluation counting:** tracks objective function evaluations to help assess computational effort.
+- **Initial-condition analysis:** examines how different starting points affect optimisation results and convergence behaviour.
+- **Hyperparameter analysis:** investigates how algorithm configuration settings influence optimisation performance.
+- **Numerical stability inspection:** examines numerical behaviour to help identify potential instability during optimisation.
+- **SciPy comparison:** optionally compares results against supported SciPy optimisation methods.
 
-## Optional SciPy dependency
+## Using diagnostic results
 
-SciPy is imported only when `compare_with_scipy` is called. This means the diagnostic module does not require SciPy simply to be imported.
+Diagnostic tools provide additional information about the behaviour of optimisation algorithms. They can help identify:
 
-## Interpreting diagnostic results
+- Incorrect or inconsistent derivative calculations.
+- Remaining constraint violations.
+- Differences in convergence speed and objective evaluation counts.
+- Sensitivity to initial points and configuration settings.
+- Potential numerical stability problems.
 
-Diagnostic outputs are intended to help analyse optimisation runs. They can reveal convergence problems, differences between methods and potential numerical issues.
+These results should be interpreted in the context of the original optimisation problem. For example, a lower objective value or faster convergence does not necessarily mean that a method has found a better solution if constraints or other problem requirements have not been satisfied.
 
-However, diagnostic results do not by themselves establish that a solution is globally optimal. They should be interpreted alongside the original objective function, constraints and stopping criteria.
+## Limitations and practical considerations
+
+Diagnostic tools support the evaluation of optimisation methods, but they do not guarantee that an algorithm has found a correct or optimal solution.
+
+A few limitations should be considered:
+
+- **Numerical approximations:** derivative checks rely on numerical approximations and may be affected by floating-point error and approximation settings.
+- **Problem dependence:** diagnostic results depend on the objective function, constraints, initial conditions and configuration being examined.
+- **Comparison fairness:** comparisons are most meaningful when methods are evaluated under equivalent conditions, including evaluation budgets and stopping criteria where applicable.
+- **Convergence interpretation:** faster convergence or a lower objective value does not establish global optimality or guarantee that all problem requirements have been satisfied.
+- **Diagnostic scope:** the available tools examine selected aspects of optimisation behaviour and do not replace independent validation of the final solution.
+
+## SciPy comparison
+
+The diagnostics module includes a utility for comparing optimisation results with supported SciPy methods.
+
+SciPy is a required project dependency and is installed as part of the standard project setup.
+
+**Limitation:** The SciPy comparison utility has not been extensively tested as part of the project's normal optimisation workflow. Its results should therefore be treated as supplementary rather than as a fully validated benchmark of algorithm performance.
 
 ## API reference
 

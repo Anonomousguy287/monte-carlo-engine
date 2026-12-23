@@ -1,3 +1,18 @@
+"""Derivative-free numerical optimisation algorithms.
+
+This module provides bounded and unbounded optimisation methods that do not
+require analytical objective gradients. It includes local search, stochastic
+search, population-based methods, a Gaussian Process Bayesian optimiser and a
+NumPy implementation of CMA-ES.
+
+All methods minimise scalar objective functions and return an
+:class:`OptimisationResult`. Randomised methods use NumPy generators seeded
+from :class:`OptimisationConfig` when a seed is supplied. The algorithms use
+their own stopping rules; a ``converged`` result flag does not establish global
+optimality. RandomSearch, GridSearch and BayesianOptimisation report completion
+with ``converged=False`` rather than applying a convergence test.
+"""
+
 from __future__ import annotations
 
 from typing import Callable
@@ -32,6 +47,19 @@ __all__ = [
 # Shared validation and result utilities
 
 def _positive_integer(value: int, name: str, minimum: int = 1) -> int:
+    """Validate an integer parameter against a minimum value.
+
+    Args:
+        value: Value to validate. Boolean values are not accepted as integers.
+        name: Parameter name used in the error message.
+        minimum: Smallest accepted integer.
+
+    Returns:
+        The validated value as a built-in ``int``.
+
+    Raises:
+        ValueError: If the value is not an integer or is below ``minimum``.
+    """
     if (
         isinstance(value, (bool, np.bool_))
         or not isinstance(value, (int, np.integer))
@@ -42,6 +70,18 @@ def _positive_integer(value: int, name: str, minimum: int = 1) -> int:
 
 
 def _finite_scalar(value: float, name: str) -> float:
+    """Convert a scalar parameter to a finite float.
+
+    Args:
+        value: Scalar value to validate. Boolean values are rejected.
+        name: Parameter name used in the error message.
+
+    Returns:
+        The validated value as a built-in ``float``.
+
+    Raises:
+        ValueError: If the value cannot be converted to a finite real number.
+    """
     if isinstance(value, (bool, np.bool_)):
         raise ValueError(f"{name} must be a finite real number.")
 
@@ -163,6 +203,20 @@ def _validate_bounded_initial(
     lower: Array,
     upper: Array,
 ) -> Array | None:
+    """Validate an optional initial point against optimisation bounds.
+
+    Args:
+        x0: Initial parameter vector, or ``None`` when no initial point is supplied.
+        lower: Lower-bound vector.
+        upper: Upper-bound vector.
+
+    Returns:
+        A validated copy of ``x0``, or ``None``.
+
+    Raises:
+        ValueError: If the point has the wrong dimension, contains invalid values,
+            or lies outside the inclusive bounds.
+    """
     if x0 is None:
         return None
 
@@ -187,11 +241,36 @@ class RandomSearch(Optimiser):
         bounds: tuple[Array, Array],
         config: OptimisationConfig | None = None,
     ) -> None:
+        """Initialise random search over a bounded domain.
+
+        Args:
+            objective: Scalar objective function to minimise.
+            bounds: Pair ``(lower, upper)`` defining the search domain. Each bound
+                may be a scalar for a one-dimensional problem or a vector.
+            config: Shared optimisation settings. Its seed initialises the random
+                number generator when supplied.
+        """
         super().__init__(objective, config)
         self.bounds = bounds
         self.rng = np.random.default_rng(self.config.seed)
 
     def minimise(self, x0: Array | None = None) -> OptimisationResult:
+        """Run random search and return the best sampled point.
+
+        Args:
+            x0: Optional initial point within the bounds. It is evaluated and used as
+                the initial incumbent, but is not included in ``history``.
+
+        Returns:
+            The best point found, its objective value and the sampled-value history.
+            The result's ``converged`` flag is always ``False``: exhausting the random
+            evaluation budget is reported as completion, not convergence.
+
+        Raises:
+            ValueError: If the bounds or initial point are invalid.
+            RuntimeError: If no candidate is evaluated (for example, with a zero
+                iteration budget).
+        """
         dimension = (
             len(_validate_initial_point(x0))
             if x0 is not None
@@ -235,6 +314,17 @@ class GridSearch(Optimiser):
         points_per_dimension: int = 10,
         config: OptimisationConfig | None = None,
     ) -> None:
+        """Initialise a regular grid search over bounded parameters.
+
+        Args:
+            objective: Scalar objective function to minimise.
+            bounds: Pair ``(lower, upper)`` defining the search domain. Scalar bounds
+                describe a one-dimensional domain; vector bounds define each axis.
+            points_per_dimension: Number of evenly spaced points on each axis; must
+                be an integer of at least two.
+            config: Shared optimisation settings. The maximum-iteration setting does
+                not determine the grid size.
+        """
         super().__init__(objective, config)
         self.points_per_dimension = _positive_integer(
             points_per_dimension, "points_per_dimension", 2
@@ -242,6 +332,23 @@ class GridSearch(Optimiser):
         self.bounds = bounds
 
     def minimise(self, x0: Array | None = None) -> OptimisationResult:
+        """Evaluate every point in the configured Cartesian grid.
+
+        Args:
+            x0: Accepted for interface compatibility but currently ignored. The grid
+                is determined entirely by ``bounds`` and ``points_per_dimension``.
+
+        Returns:
+            The grid point with the lowest objective value. ``iterations`` is the
+            number of grid points evaluated, namely
+            ``points_per_dimension ** dimension``. The ``converged`` flag is always
+            ``False`` because the method reports grid completion rather than a
+            convergence test.
+
+        Raises:
+            ValueError: If the bounds are invalid or the objective returns an invalid
+                value.
+        """
         dimension = _bounds_dimension(self.bounds)
         lower, upper = _validate_bounds(self.bounds, dimension)
 
@@ -281,6 +388,16 @@ class NelderMead(Optimiser):
         sigma: float = 0.5,
         config: OptimisationConfig | None = None,
     ) -> None:
+        """Initialise the Nelder–Mead simplex method.
+
+        Args:
+            objective: Scalar objective function to minimise.
+            alpha: Reflection coefficient; must be positive.
+            gamma: Expansion coefficient; must be greater than one.
+            rho: Contraction coefficient; must lie strictly between zero and one.
+            sigma: Shrink coefficient; must lie strictly between zero and one.
+            config: Shared optimisation settings.
+        """
         super().__init__(objective, config)
 
         alpha = _finite_scalar(alpha, "alpha")
@@ -297,6 +414,21 @@ class NelderMead(Optimiser):
         self.rho, self.sigma = rho, sigma
 
     def minimise(self, x0: Array) -> OptimisationResult:
+        """Minimise the objective using simplex reflection and contraction steps.
+
+        Args:
+            x0: Non-empty finite initial parameter vector. The initial simplex is
+                formed by perturbing one coordinate at a time.
+
+        Returns:
+            The best simplex point and objective history. Convergence is declared
+            when the standard deviation of simplex objective values is no greater
+            than the configured tolerance.
+
+        Raises:
+            ValueError: If ``x0`` is not a non-empty finite one-dimensional vector or
+                the objective returns an invalid value.
+        """
         x = _validate_initial_point(x0)
         dimension = len(x)
 
@@ -390,6 +522,16 @@ class SimulatedAnnealing(Optimiser):
         step_size: float = 0.1,
         config: OptimisationConfig | None = None,
     ) -> None:
+        """Initialise simulated annealing parameters.
+
+        Args:
+            objective: Scalar objective function to minimise.
+            initial_temperature: Starting temperature; must be positive.
+            cooling_rate: Multiplicative temperature reduction per iteration; must
+                lie strictly between zero and one.
+            step_size: Standard deviation of Gaussian proposal steps; must be positive.
+            config: Shared optimisation settings, including the random seed.
+        """
         super().__init__(objective, config)
 
         self.initial_temperature = _finite_scalar(
@@ -408,6 +550,19 @@ class SimulatedAnnealing(Optimiser):
         self.rng = np.random.default_rng(self.config.seed)
 
     def minimise(self, x0: Array) -> OptimisationResult:
+        """Run simulated annealing from an initial point.
+
+        Args:
+            x0: Non-empty finite initial parameter vector.
+
+        Returns:
+            The best point encountered. A result is marked converged when the cooled
+            temperature reaches the configured tolerance; otherwise the iteration
+            budget is exhausted.
+
+        Raises:
+            ValueError: If ``x0`` is invalid or the objective returns an invalid value.
+        """
         x = _validate_initial_point(x0)
         current_value = self.evaluate(x)
         best_x, best_value = x.copy(), current_value
@@ -462,6 +617,16 @@ class DifferentialEvolution(Optimiser):
         crossover: float = 0.7,
         config: OptimisationConfig | None = None,
     ) -> None:
+        """Initialise a Differential Evolution search.
+
+        Args:
+            objective: Scalar objective function to minimise.
+            bounds: Pair of lower and upper bounds for every parameter.
+            population_size: Number of population members; must be at least four.
+            mutation: Differential mutation factor in ``(0, 2]``.
+            crossover: Binomial crossover probability in ``[0, 1]``.
+            config: Shared optimisation settings, including the random seed.
+        """
         super().__init__(objective, config)
 
         self.population_size = _positive_integer(
@@ -479,6 +644,21 @@ class DifferentialEvolution(Optimiser):
         self.rng = np.random.default_rng(self.config.seed)
 
     def minimise(self, x0: Array | None = None) -> OptimisationResult:
+        """Optimise the bounded objective using mutation and crossover.
+
+        Args:
+            x0: Optional initial point within the bounds; when supplied it replaces
+                the first randomly generated population member.
+
+        Returns:
+            The best population member. Convergence is declared when the standard
+            deviation of population fitness values is no greater than the configured
+            tolerance.
+
+        Raises:
+            ValueError: If bounds or ``x0`` are invalid, or the objective returns an
+                invalid value.
+        """
         dimension = _bounds_dimension(self.bounds)
         lower, upper = _validate_bounds(self.bounds, dimension)
         initial = _validate_bounded_initial(x0, lower, upper)
@@ -542,6 +722,19 @@ class ParticleSwarmOptimisation(Optimiser):
         social: float = 1.5,
         config: OptimisationConfig | None = None,
     ) -> None:
+        """Initialise a bounded particle swarm.
+
+        Args:
+            objective: Scalar objective function to minimise.
+            bounds: Pair of lower and upper parameter bounds.
+            population_size: Number of particles; must be at least two.
+            inertia: Weight applied to the previous particle velocity; non-negative.
+            cognitive: Weight applied to each particle's personal-best displacement;
+                non-negative.
+            social: Weight applied to the swarm's global-best displacement;
+                non-negative.
+            config: Shared optimisation settings, including the random seed.
+        """
         super().__init__(objective, config)
 
         self.population_size = _positive_integer(
@@ -558,6 +751,21 @@ class ParticleSwarmOptimisation(Optimiser):
         self.rng = np.random.default_rng(self.config.seed)
 
     def minimise(self, x0: Array | None = None) -> OptimisationResult:
+        """Run particle swarm optimisation within the configured bounds.
+
+        Args:
+            x0: Optional initial point within the bounds; when supplied it replaces
+                the first randomly generated particle position.
+
+        Returns:
+            The best position found. Convergence is declared when the standard
+            deviation of personal-best objective values is no greater than the
+            configured tolerance.
+
+        Raises:
+            ValueError: If bounds or ``x0`` are invalid, or the objective returns an
+                invalid value.
+        """
         dimension = _bounds_dimension(self.bounds)
         lower, upper = _validate_bounds(self.bounds, dimension)
         initial = _validate_bounded_initial(x0, lower, upper)
@@ -629,6 +837,17 @@ class GeneticAlgorithm(Optimiser):
         mutation_scale: float = 0.1,
         config: OptimisationConfig | None = None,
     ) -> None:
+        """Initialise a real-valued genetic algorithm.
+
+        Args:
+            objective: Scalar objective function to minimise.
+            bounds: Pair of lower and upper parameter bounds.
+            population_size: Number of individuals; must be at least two.
+            mutation_rate: Per-coordinate mutation probability in ``[0, 1]``.
+            mutation_scale: Non-negative scale multiplied by each parameter's bound
+                width to determine the Gaussian mutation standard deviation.
+            config: Shared optimisation settings, including the random seed.
+        """
         super().__init__(objective, config)
 
         self.population_size = _positive_integer(
@@ -650,6 +869,22 @@ class GeneticAlgorithm(Optimiser):
         self.rng = np.random.default_rng(self.config.seed)
 
     def minimise(self, x0: Array | None = None) -> OptimisationResult:
+        """Evolve a bounded population using tournament selection, arithmetic
+        crossover and Gaussian mutation.
+
+        Args:
+            x0: Optional initial point within the bounds; when supplied it replaces
+                the first randomly generated individual.
+
+        Returns:
+            The best individual found. Convergence is declared when the absolute
+            change in the best-so-far objective value between successive generations
+            is no greater than the configured tolerance.
+
+        Raises:
+            ValueError: If bounds or ``x0`` are invalid, or the objective returns an
+                invalid value.
+        """
         dimension = _bounds_dimension(self.bounds)
         lower, upper = _validate_bounds(self.bounds, dimension)
         initial = _validate_bounded_initial(x0, lower, upper)
@@ -777,6 +1012,20 @@ class PowellMethod(Optimiser):
     """Powell's derivative-free direction-set method."""
 
     def minimise(self, x0: Array) -> OptimisationResult:
+        """Minimise the objective using coordinate direction-set searches.
+
+        Args:
+            x0: Non-empty finite initial parameter vector.
+
+        Returns:
+            The point obtained after successive golden-section searches along the
+            current direction set. Convergence is declared when the absolute change
+            in objective value over a full direction cycle is no greater than the
+            configured tolerance.
+
+        Raises:
+            ValueError: If ``x0`` is invalid or the objective returns an invalid value.
+        """
         x = _validate_initial_point(x0)
         dimension = len(x)
         directions = np.eye(dimension)
@@ -817,6 +1066,15 @@ class PatternSearch(Optimiser):
         reduction: float = 0.5,
         config: OptimisationConfig | None = None,
     ) -> None:
+        """Initialise coordinate pattern search.
+
+        Args:
+            objective: Scalar objective function to minimise.
+            step_size: Initial coordinate-search step; must be positive.
+            reduction: Multiplicative step reduction after an unsuccessful search;
+                must lie strictly between zero and one.
+            config: Shared optimisation settings.
+        """
         super().__init__(objective, config)
         self.step_size = _finite_scalar(step_size, "step_size")
         self.reduction = _finite_scalar(reduction, "reduction")
@@ -827,6 +1085,19 @@ class PatternSearch(Optimiser):
             raise ValueError("reduction must be between 0 and 1.")
 
     def minimise(self, x0: Array) -> OptimisationResult:
+        """Search positive and negative coordinate directions, reducing the step
+        when a full exploratory pass finds no improvement.
+
+        Args:
+            x0: Non-empty finite initial parameter vector.
+
+        Returns:
+            The best point found. Convergence is declared when the current search
+            step is no greater than the configured tolerance.
+
+        Raises:
+            ValueError: If ``x0`` is invalid or the objective returns an invalid value.
+        """
         x = _validate_initial_point(x0)
         step = self.step_size
         best_value = self.evaluate(x)
@@ -873,6 +1144,15 @@ class HookeJeeves(Optimiser):
         reduction: float = 0.5,
         config: OptimisationConfig | None = None,
     ) -> None:
+        """Initialise Hooke–Jeeves pattern search.
+
+        Args:
+            objective: Scalar objective function to minimise.
+            step_size: Initial exploratory step; must be positive.
+            reduction: Multiplicative step reduction after an unsuccessful
+                exploratory pass; must lie strictly between zero and one.
+            config: Shared optimisation settings.
+        """
         super().__init__(objective, config)
         self.step_size = _finite_scalar(step_size, "step_size")
         self.reduction = _finite_scalar(reduction, "reduction")
@@ -883,6 +1163,19 @@ class HookeJeeves(Optimiser):
             raise ValueError("reduction must be between 0 and 1.")
 
     def minimise(self, x0: Array) -> OptimisationResult:
+        """Run exploratory coordinate moves followed by a pattern move when an
+        improved exploratory point is found.
+
+        Args:
+            x0: Non-empty finite initial parameter vector.
+
+        Returns:
+            The best point found. Convergence is declared when the current search
+            step is no greater than the configured tolerance.
+
+        Raises:
+            ValueError: If ``x0`` is invalid or the objective returns an invalid value.
+        """
         x = _validate_initial_point(x0)
         step = self.step_size
         best_value = self.evaluate(x)
@@ -939,6 +1232,16 @@ class BayesianOptimisation(Optimiser):
         candidate_count: int = 1000,
         config: OptimisationConfig | None = None,
     ) -> None:
+        """Initialise the NumPy-based Gaussian Process optimisation procedure.
+
+        Args:
+            objective: Scalar objective function to minimise.
+            bounds: Pair of lower and upper parameter bounds.
+            initial_points: Number of initial random design points; positive integer.
+            candidate_count: Number of random acquisition candidates considered per
+                iteration; positive integer.
+            config: Shared optimisation settings, including the random seed.
+        """
         super().__init__(objective, config)
         self.initial_points = _positive_integer(
             initial_points, "initial_points"
@@ -1006,6 +1309,24 @@ class BayesianOptimisation(Optimiser):
         return predicted_mean, predicted_std
 
     def minimise(self, x0: Array | None = None) -> OptimisationResult:
+        """Run Bayesian optimisation using a Gaussian Process surrogate and a
+        fixed lower-confidence-bound acquisition rule.
+
+        Args:
+            x0: Optional initial point within the bounds; when supplied it replaces
+                the first randomly generated initial design point.
+
+        Returns:
+            The best evaluated point. The method performs the configured number of
+            optimisation iterations and currently always reports ``converged=False``;
+            completion of the evaluation budget is not treated as convergence.
+
+        Raises:
+            ValueError: If bounds or ``x0`` are invalid, or the objective returns an
+                invalid value.
+            RuntimeError: If the Gaussian Process covariance matrix cannot be
+                decomposed after the configured jitter attempts.
+        """
         dimension = _bounds_dimension(self.bounds)
         lower, upper = _validate_bounds(self.bounds, dimension)
         initial = _validate_bounded_initial(x0, lower, upper)
@@ -1053,6 +1374,22 @@ class CMAES(Optimiser):
     """
 
     def minimise(self, x0: Array) -> OptimisationResult:
+        """Run covariance matrix adaptation evolution strategy from an initial mean.
+
+        Args:
+            x0: Non-empty finite initial mean vector. The implementation uses an
+                identity initial covariance and a fixed initial step size.
+
+        Returns:
+            The best sampled point. Convergence is declared when the step size scaled
+            by the largest covariance-axis standard deviation is no greater than the
+            configured tolerance.
+
+        Raises:
+            ValueError: If ``x0`` is invalid or the objective returns an invalid value.
+            RuntimeError: If covariance decomposition or updates become invalid, or
+                the adapted step size is non-finite or non-positive.
+        """
         mean = _validate_initial_point(x0)
         dimension = len(mean)
 

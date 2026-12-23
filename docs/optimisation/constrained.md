@@ -35,7 +35,16 @@ The module includes several approaches to constrained optimisation:
 
 The appropriate method depends on the objective function, constraint structure and feasibility of the starting point.
 
-Some methods require a feasible or strictly feasible initial point. The simplified educational implementations are intended to demonstrate numerical optimisation techniques and do not provide general-purpose convergence or optimality guarantees for every problem.
+The implementations have some important assumptions and limitations:
+
+- **Constraint conventions:** Inequality constraints use \(g(x) \leq 0\), while equality constraints use \(h(x) = 0\).
+- **Strict feasibility:** `BarrierMethod` and `InteriorPointMethod` require a strictly feasible starting point.
+- **Linear and quadratic programming:** `LinearProgramming` and `QuadraticProgramming` use logarithmic barrier methods rather than specialised simplex or quadratic programming solvers.
+- **Active-set approximation:** `ActiveSetMethod` is an approximation, not a full classical active-set implementation.
+- **SQP approximation:** `SequentialQuadraticProgramming` uses a simplified BFGS update.
+- **Convexity assumption:** `ConvexOptimisation` does not verify that the objective function is convex. Convexity must be established by the user.
+
+These implementations demonstrate numerical optimisation techniques and do not provide general-purpose convergence or optimality guarantees for every problem.
 
 Results should therefore be checked against the original objective and constraints, particularly when working with difficult or poorly conditioned problems.
 
