@@ -86,8 +86,25 @@ nav:
       - Overview: testing/index.md
 
   - API Reference:
-      - Overview: api/index.md
-      - Backend Utilities: api/backend.md
+      - Python API:
+          - Overview: api/python/index.md
+          - Backend Internals: api/python/_backend.md
+          - Source Coverage Audit: api/python/source-coverage-audit.md
+          - Backend Dispatch: api/python/backend-dispatch.md
+          - Simulation Core: api/python/simulation-core.md
+          - Estimators: api/python/simulation-estimators.md
+          - Distributions: api/python/simulation-distributions.md
+          - Sampling: api/python/simulation-sampling.md
+          - Variance Reduction: api/python/simulation-variance_reduction.md
+          - Convergence: api/python/simulation-convergence.md
+          - Random Walks: api/python/simulation-random_walks.md
+          - Parallel: api/python/simulation-parallel.md
+          - Optimisation Base: api/python/optimisation-base.md
+          - Gradient-based: api/python/optimisation-gradient_based.md
+          - Derivative-free: api/python/optimisation-derivative_free.md
+          - Constrained: api/python/optimisation-constrained.md
+          - Stochastic: api/python/optimisation-stochastic.md
+          - Diagnostics: api/python/optimisation-diagnostics.md
 
   - C++ Reference:
       - Overview: cpp-reference/index.md
@@ -107,4 +124,4 @@ nav:
   - Development:
       - Doxygen Documentation: cpp.md
       - Development Guide: development.md
-
+      - Documentation Guide: documentation-guide.md
