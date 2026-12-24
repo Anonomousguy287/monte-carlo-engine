@@ -1,5 +1,3 @@
-"""Tests for variance reduction algorithms."""
-
 #include <gtest/gtest.h>
 
 #include <cmath>

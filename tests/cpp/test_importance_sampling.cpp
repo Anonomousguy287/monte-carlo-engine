@@ -1,5 +1,3 @@
-"""Tests for importance sampling algorithms."""
-
 #include <gtest/gtest.h>
 
 #include <limits>

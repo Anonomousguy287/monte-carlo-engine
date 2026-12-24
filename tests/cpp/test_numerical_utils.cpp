@@ -1,5 +1,3 @@
-"""Tests for numerical utilities."""
-
 #include "montecarlo/numerical_utils.hpp"
 
 #include <gtest/gtest.h>

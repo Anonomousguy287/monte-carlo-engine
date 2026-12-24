@@ -1,5 +1,3 @@
-"""Tests for estimation algorithms."""
-
 #include "montecarlo/estimators.hpp"
 
 #include <gtest/gtest.h>

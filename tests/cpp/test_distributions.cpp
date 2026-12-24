@@ -1,5 +1,3 @@
-"""Tests for distributions."""
-
 #include "montecarlo/distributions.hpp"
 
 #include <gtest/gtest.h>

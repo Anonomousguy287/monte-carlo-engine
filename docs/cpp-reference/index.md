@@ -20,3 +20,5 @@ This reference follows the headers in `cpp/include/montecarlo/` and the bindings
 - [Build and test](build-and-test.md)
 
 The detailed C++ symbol reference is generated separately by Doxygen from the documented headers and source files.
+
+To generate and view the reference locally, follow the [C++ API documentation guide](../cpp.md).

@@ -1,4 +1,3 @@
-```cpp
 #pragma once
 
 /**
@@ -580,4 +579,3 @@ std::vector<ParticleTransportPath> simulate_particle_transport_batch(
     const ParticleTransportOptions& options);
 
 } // namespace montecarlo
-```

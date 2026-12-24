@@ -1,4 +1,3 @@
-```cpp
 #pragma once
 
 /**
@@ -119,4 +118,3 @@ void validate_probability(
 );
 
 }
-```

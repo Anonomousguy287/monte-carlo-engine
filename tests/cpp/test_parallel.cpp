@@ -1,5 +1,3 @@
-"""Tests for parralel algorithms."""
-
 #include "montecarlo/parallel.hpp"
 
 #include <gtest/gtest.h>

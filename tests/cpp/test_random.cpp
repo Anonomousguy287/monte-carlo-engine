@@ -1,5 +1,3 @@
-"""Tests for random file methods."""
-
 #include "montecarlo/random.hpp"
 
 #include <gtest/gtest.h>
