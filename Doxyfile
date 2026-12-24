@@ -23,6 +23,7 @@ HTML_OUTPUT            = html
 GENERATE_LATEX         = NO
 GENERATE_XML            = NO
 GENERATE_MAN            = NO
+USE_MATHJAX             = YES
 
 # Doxygen comments and Markdown.
 MARKDOWN_SUPPORT       = YES
