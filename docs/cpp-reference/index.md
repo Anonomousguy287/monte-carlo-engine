@@ -19,6 +19,8 @@ This reference follows the headers in `cpp/include/montecarlo/` and the bindings
 - [Python bindings](bindings.md)
 - [Build and test](build-and-test.md)
 
-The detailed C++ symbol reference is generated separately by Doxygen from the documented headers and source files.
+## Detailed C++ API
 
-To generate and view the reference locally, follow the [C++ API documentation guide](../cpp.md).
+The detailed C++ symbol reference is generated using Doxygen.
+
+[Browse the C++ API reference](https://anonomousguy287.github.io/monte-carlo-engine/cpp-api/).

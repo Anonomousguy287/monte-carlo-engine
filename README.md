@@ -1,12 +1,12 @@
 # Monte Carlo Engine
 
-A Python-accessible Monte Carlo simulation and optimisation library with an optional C++ computational backend.
+A Python-accessible Monte Carlo simulation and numerical optimisation library with an optional C++ computational backend.
 
-Monte Carlo Engine provides tools for random sampling, statistical estimation, stochastic simulation, variance reduction and numerical optimisation. It is designed around a Python interface, with selected computational routines implemented in C++ and exposed through [pybind11](https://pybind11.readthedocs.io/).
+Monte Carlo Engine provides tools for random sampling, statistical estimation, stochastic simulation, variance reduction and numerical optimisation. It is built around a Python interface, with selected computational routines implemented in C++ and exposed through [pybind11](https://pybind11.readthedocs.io/).
 
-The project aims to provide a clear, reproducible and extensible foundation for Monte Carlo methods, with practical examples in engineering and finance.
+The project aims to provide a clear, reproducible and extensible foundation for exploring Monte Carlo methods, with practical examples in engineering and finance.
 
-**Version 1.0:** This release brings together the library's current simulation, optimisation and computational functionality. It is an independent engineering and software development project intended to demonstrate numerical methods, software architecture, testing and computational implementation. Further development may extend its functionality and applications.
+**Version 1.0** brings together the project's current simulation, optimisation and computational functionality. It is an independent engineering and software development project demonstrating numerical methods, software architecture, testing and computational implementation.
 
 ## Features
 
@@ -45,25 +45,37 @@ The project aims to provide a clear, reproducible and extensible foundation for 
 - Python fallback when a compatible native implementation is unavailable in automatic mode.
 - Native integration through pybind11 without requiring applications to interact directly with the C++ extension.
 
-The C++ backend is accessed through the existing Python API, so applications and examples do not need to call the native extension directly.
+The C++ backend is accessed through the existing Python API. Applications and examples do not need to call the native extension directly.
 
 ## Installation
 
 Clone the repository and create a virtual environment:
 
 ```bash
+git clone https://github.com/Anonomousguy287/monte-carlo-engine.git
+cd monte-carlo-engine
+
 python -m venv .venv
-source .venv/bin/activate  # Windows: .venv\Scripts\activate
-python -m pip install --upgrade pip
 ```
 
-Install the project in editable mode:
+Activate the environment:
 
 ```bash
+# Linux and macOS
+source .venv/bin/activate
+
+# Windows PowerShell
+.venv\Scripts\Activate.ps1
+```
+
+Upgrade pip and install the project:
+
+```bash
+python -m pip install --upgrade pip
 pip install -e ".[dev]"
 ```
 
-The C++ extension requires a compatible C++ compiler, CMake and pybind11. Follow the C++ build instructions in the project documentation if you need to build or rebuild the native extension.
+The optional C++ extension requires a compatible C++ compiler, CMake and pybind11. Follow the C++ build instructions in the project documentation if you need to build or rebuild the native extension.
 
 ## Quick Start
 
@@ -73,7 +85,6 @@ The public interface is Python-based. For example:
 from montecarlo.simulation.sampling import uniform
 from montecarlo.simulation.estimators import integrate
 
-# Generate random samples
 samples = uniform(
     low=0.0,
     high=1.0,
@@ -81,7 +92,6 @@ samples = uniform(
     backend="auto",
 )
 
-# Estimate an integral
 result = integrate(
     function=lambda x: x**2,
     lower=0.0,
@@ -93,7 +103,7 @@ result = integrate(
 print(f"Estimated integral: {result}")
 ```
 
-### Selecting a Backend
+### Selecting a backend
 
 Operations with compatible native implementations accept a `backend` argument.
 
@@ -132,12 +142,11 @@ See [Backend Architecture](src/montecarlo/BACKEND.md) for further details.
 ## Project Structure
 
 ```text
-monte-carlo-optimisation/
+monte-carlo-engine/
 ├── README.md
 ├── LICENSE
 ├── pyproject.toml
 ├── uv.lock
-│
 ├── src/
 │   └── montecarlo/
 │       ├── __init__.py
@@ -146,20 +155,17 @@ monte-carlo-optimisation/
 │       ├── _cpp/
 │       ├── simulation/
 │       └── optimisation/
-│
 ├── cpp/
 │   ├── CMakeLists.txt
 │   ├── bindings.cpp
 │   ├── include/
 │   └── src/
-│
 ├── tests/
 │   ├── test_backend.py
 │   ├── test_backend_integration.py
 │   ├── simulation/
 │   ├── optimisation/
 │   └── cpp/
-│
 ├── examples/
 │   ├── README.md
 │   ├── try_cpp.py
@@ -169,18 +175,15 @@ monte-carlo-optimisation/
 │       ├── common.py
 │       ├── engineering/
 │       └── finance/
-│
 ├── benchmarks/
 │   ├── results/
 │   └── simulation/
 │       ├── README.md
 │       └── benchmark_backends.py
-│
 ├── docs/
 │   ├── architecture.md
 │   ├── theory.md
 │   └── usage.md
-│
 └── notebooks/
     └── README.md
 ```
@@ -193,7 +196,7 @@ Main directories:
 - `examples/`: Runnable examples covering simulation, optimisation, engineering and finance.
 - `benchmarks/`: Performance measurement scripts and results.
 - `docs/`: Project documentation, mathematical notes and design decisions.
-- `notebooks/`: Reserved for future exploratory work and visual demonstrations.
+- `notebooks/`: Jupyter notebook work and exploratory demonstrations.
 
 ## Testing
 
@@ -231,7 +234,17 @@ benchmarks/results/backend_benchmarks.csv
 
 The benchmarks measure the public API, including Python-to-C++ binding and data-conversion overhead. Initial measurements show that the Python/NumPy implementations are faster for the workloads tested so far. The native backend is therefore not presented as a universal performance improvement.
 
+Performance depends on workload size, implementation details, data conversion and hardware. Further native optimisation should be guided by measured results rather than assumed speed advantages.
+
 See the [simulation benchmark documentation](benchmarks/simulation/README.md) for methodology and results.
+
+## Comparison with established scientific libraries
+
+Monte Carlo Engine is an independent, focused project rather than a replacement for established scientific computing libraries.
+
+Libraries such as [SciPy](https://scipy.org/) provide a much broader range of numerical algorithms, extensive testing and a mature scientific Python ecosystem. For general-purpose scientific computing and production applications, SciPy and other established libraries will often be the more appropriate choice.
+
+This project instead focuses on bringing together selected Monte Carlo simulation, variance reduction, stochastic process and optimisation methods behind a consistent Python interface, with an optional C++ backend. It also serves as an engineering project demonstrating numerical implementation, testing, documentation and Python/C++ integration.
 
 ## Examples
 
@@ -241,12 +254,14 @@ They demonstrate simulation workflows, optimisation methods and practical applic
 
 ## Documentation
 
-The project documentation provides further information about the library's design, mathematical foundations and usage.
+The documentation covers the library's design, mathematical foundations, usage and implementation details.
 
-- **[Architecture](docs/architecture.md):** Explains the project structure, design decisions, backend integration and C++ build process.
-- **[Mathematical Theory](docs/theory.md):** Introduces the mathematical foundations behind the implemented simulation, estimation, variance reduction, stochastic process and optimisation methods.
-- **[Usage Guide](docs/usage.md):** Covers installation, basic usage, backend selection and available examples.
-- **[Backend Architecture](src/montecarlo/BACKEND.md):** Describes Python/C++ integration and native backend support.
+- **[Project documentation](https://anonomousguy287.github.io/monte-carlo-engine/):** Main documentation site, including guides and API references.
+- **[C++ API reference](https://anonomousguy287.github.io/monte-carlo-engine/cpp-api/):** Detailed C++ symbol documentation generated using Doxygen.
+- **[Architecture](docs/architecture.md):** Project structure, design decisions, backend integration and C++ build process.
+- **[Mathematical Theory](docs/theory.md):** Mathematical foundations behind the implemented methods.
+- **[Usage Guide](docs/usage.md):** Installation, basic usage, backend selection and examples.
+- **[Backend Architecture](src/montecarlo/BACKEND.md):** Python/C++ integration and native backend support.
 
 ## Current Limitations
 
@@ -255,6 +270,7 @@ The project documentation provides further information about the library's desig
 - Python and C++ random-number generators may produce different sequences even when given the same seed.
 - Performance depends on workload size, implementation details, data conversion and hardware.
 - The application examples are introductory demonstrations rather than production-level financial or engineering models.
+- The project has a smaller scope, user base and development history than established scientific computing libraries.
 
 ## Future Development
 
@@ -272,7 +288,7 @@ Potential areas for further development include:
 
 The project prioritises correctness, reproducibility, clear interfaces and maintainable implementations.
 
-New functionality should be supported by appropriate tests and, where useful, runnable examples or benchmarks. Native implementations should complement the Python API rather than introducing unnecessary duplication or complexity.
+New functionality should be supported by appropriate tests and, where useful, runnable examples or benchmarks. Native implementations should complement the Python API rather than introduce unnecessary duplication or complexity.
 
 ## Licence
 

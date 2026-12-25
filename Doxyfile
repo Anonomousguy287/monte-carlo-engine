@@ -6,7 +6,7 @@ PROJECT_BRIEF          = "C++ backend for Monte Carlo simulation."
 OUTPUT_DIRECTORY       = doxygen
 
 # Paths are relative to the directory where Doxygen is run.
-INPUT                  = cpp/include cpp/src
+INPUT                  = cpp/include cpp/src docs/doxygen-mainpage.md
 FILE_PATTERNS          = *.h *.hpp *.cpp
 RECURSIVE              = YES
 
@@ -19,6 +19,7 @@ HIDE_UNDOC_CLASSES     = NO
 
 # HTML reference output.
 GENERATE_HTML          = YES
+USE_MDFILE_AS_MAINPAGE = docs/doxygen-mainpage.md
 HTML_OUTPUT            = html
 GENERATE_LATEX         = NO
 GENERATE_XML            = NO

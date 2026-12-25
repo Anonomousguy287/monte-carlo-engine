@@ -3,8 +3,10 @@ site_description: Monte Carlo simulation and numerical optimisation library
 site_author: Project Documentation
 
 repo_name: Monte Carlo Engine
-# Add your repository URL here when ready:
-# repo_url: https://github.com/your-account/your-repository
+repo_url: https://github.com/Anonomousguy287/monte-carlo-engine
+
+exclude_docs: |
+  /doxygen-mainpage.md
 
 theme:
   name: material
@@ -126,4 +128,4 @@ nav:
       - Development Guide: development.md
       - Documentation Guide: documentation-guide.md
       
-  - Notebooks: notebooks/README.md
+  # - Notebooks: notebooks/README.md
