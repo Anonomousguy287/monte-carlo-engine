@@ -1,97 +1,69 @@
-# Documentation
+# Documentation Guide
 
 ## Overview
 
-This directory contains the technical documentation for Monte Carlo Engine.
+This directory contains the technical documentation for Monte Carlo Engine. The website is built using **MkDocs** with the Material for MkDocs theme. Python API reference pages are generated from source documentation using **mkdocstrings**. The C++ API reference is generated separately using Doxygen.
 
-The documentation is built using **MkDocs** with the Material for MkDocs theme. It provides an organised reference for the library's functionality, architecture, mathematical foundations, backend implementation and practical usage.
-
-The documentation is intended to help users understand the library, explore its functionality and learn how to apply its simulation and optimisation methods.
+The documentation describes the library's functionality, architecture, mathematical foundations, backend implementation and practical usage.
 
 ## Documentation Structure
 
-The documentation is organised into the following areas:
-
-```text
-docs/
-├── index.md
-├── usage.md
-├── theory.md
-├── architecture.md
-├── backend.md
-├── notebooks/
-│   └── README.md
-└── api/
-    └── ...
-```
-
-### Main Documentation
+The main documentation pages are:
 
 | File | Purpose |
 |---|---|
-| `index.md` | Main documentation homepage and introduction to the library. |
-| `usage.md` | Installation instructions, basic usage and examples. |
-| `theory.md` | Mathematical and statistical foundations behind the implemented methods. |
-| `architecture.md` | Internal package organisation and software architecture. |
-| `backend.md` | Python and C++ backend integration, selection and execution. |
+| `index.md` | Documentation homepage and introduction to the library. |
+| `usage.md` | Installation, basic usage, examples and backend selection. |
+| `theory.md` | Mathematical foundations relevant to the implemented methods. |
+| `architecture.md` | Package organisation, design decisions and Python/C++ integration. |
+| `backend.md` | Backend selection, native operation coverage and limitations. |
+| `cpp.md` | Generating and viewing the Doxygen C++ API reference. |
+| `development.md` | Common development, testing and documentation commands. |
 
-### API Reference
+The `api/` pages provide the Python API reference and are generated from the package source and docstrings. The exact API page structure is maintained in the repository and MkDocs configuration.
 
-The `api/` directory contains reference documentation for the public Python interface.
-
-It is organised by functionality, covering the simulation and optimisation components.
-
-API pages use Mkdocstrings to generate reference documentation from the Python source code and its docstrings.
-
-### Notebooks
-
-The `notebooks/` directory contains documentation and practical Jupyter notebook demonstrations.
-
-These notebooks are intended to provide interactive examples of simulation, statistical estimation, stochastic modelling, variance reduction and numerical optimisation.
+The `notebooks/` directory is reserved for documentation accompanying interactive Jupyter notebook demonstrations. Add its README and notebooks when that material is ready.
 
 ## Building the Documentation
 
-MkDocs and its documentation dependencies are managed through the project's development environment.
-
-To install the project development dependencies:
+The documentation dependencies are managed through the project's development environment. From the repository root, synchronise the development dependencies:
 
 ```bash
-uv sync --dev
+uv sync --group dev
 ```
 
-To start the local documentation server:
+Start the local documentation server:
 
 ```bash
 uv run mkdocs serve
 ```
 
-The documentation can then be viewed in a web browser using the local address displayed by MkDocs.
-
-To build the documentation:
+Build the static site:
 
 ```bash
 uv run mkdocs build
 ```
 
-The generated website is placed in the `site/` directory.
-
-The generated files are build output and should not normally be committed to the source repository.
+The generated website is placed in `site/`. Generated site files are build output and should not normally be committed to the source repository.
 
 ## Documentation Dependencies
 
-The documentation uses:
+The MkDocs site uses:
 
 - **MkDocs** — documentation site generation.
 - **Material for MkDocs** — website theme and navigation.
 - **Mkdocstrings** — Python API reference generation.
 - **PyMdown Extensions** — additional Markdown functionality.
 
-Doxygen is used separately to generate reference documentation from the C++ source comments. Its generated documentation can be linked from the main MkDocs website.
+Doxygen generates the C++ API reference separately. The generated reference can be copied into the MkDocs output when preparing the combined site; see [C++ API Documentation](cpp.md).
 
 ## Documentation Guidelines
 
-Documentation should reflect the current implementation of the library.
-
-Examples and API references should use existing public functionality and accurately describe supported behaviour.
-
-Mathematical explanations should clearly identify relevant assumptions
+- Describe behaviour that is present in the current implementation.
+- Keep installation instructions, commands, imports and API names consistent with the repository.
+- Use examples that can be run with the documented dependencies and supported interfaces.
+- Distinguish Python functionality from operations that have native C++ support.
+- State assumptions and limitations alongside mathematical explanations.
+- Avoid presenting planned functionality as if it were already implemented.
+- Prefer links to the relevant API reference or source documentation over duplicating long function descriptions.
+- Regenerate and check the documentation after changing pages, navigation or source docstrings.

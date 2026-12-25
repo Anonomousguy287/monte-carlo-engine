@@ -1,12 +1,13 @@
+
 # Test Suite
 
 ## Overview
 
-This directory contains the automated test suites for the Monte Carlo Engine.
+This directory contains the automated test suites for Monte Carlo Engine.
 
-The tests verify the correctness of the library's simulation and optimisation functionality, backend integration, numerical behaviour and supported C++ implementations.
+The tests check the correctness of the simulation and optimisation functionality, numerical behaviour, backend integration and supported C++ implementations.
 
-The test suite is divided into Python and C++ tests, allowing the different components of the library to be tested independently.
+The test suite is divided into Python and C++ tests.
 
 ## Test Structure
 
@@ -21,9 +22,9 @@ tests/
 
 ### Python Tests
 
-- **`simulation/`** — Tests Monte Carlo sampling, probability distributions, statistical estimation, stochastic processes and related simulation functionality.
-- **`optimisation/`** — Tests numerical optimisation algorithms, constraints, convergence behaviour and optimisation utilities.
-- **`test_backend.py`** — Tests backend validation, selection and dispatch behaviour.
+- **`simulation/`** — Tests sampling, probability distributions, statistical estimation, stochastic processes and related functionality.
+- **`optimisation/`** — Tests optimisation algorithms, constraints, convergence behaviour and supporting utilities.
+- **`test_backend.py`** — Tests backend validation, selection and dispatch.
 - **`test_backend_integration.py`** — Tests integration between the Python API and native C++ implementations.
 
 ### C++ Tests
@@ -32,70 +33,72 @@ tests/
 
 ## Running the Tests
 
+Run commands from the project root with the project environment activated.
+
 ### Python Test Suite
 
-Run the Python tests from the project root:
+Run the complete Python suite:
 
 ```bash
-pytest
+python -m pytest
 ```
 
-To run a specific test directory:
+Run individual test groups:
 
 ```bash
-pytest tests/simulation
-pytest tests/optimisation
-pytest tests/cpp
+python -m pytest tests/simulation
+python -m pytest tests/optimisation
 ```
 
-To run the backend tests:
+Run the backend tests:
 
 ```bash
-pytest tests/test_backend.py tests/test_backend_integration.py
+python -m pytest tests/test_backend.py tests/test_backend_integration.py
 ```
 
 ### C++ Test Suite
 
-The C++ tests are built through CMake.
+The native tests are built using CMake and GoogleTest.
 
-After configuring and building the C++ project, run:
+On Ubuntu, install the required system dependencies:
+
+```bash
+sudo apt install cmake build-essential libgtest-dev
+```
+
+Configure and build the C++ project:
+
+```bash
+cmake -S cpp -B build/cpp \
+  -Dpybind11_DIR="$(python -m pybind11 --cmakedir)" \
+  -DCMAKE_BUILD_TYPE=Release
+
+cmake --build build/cpp --parallel
+```
+
+Run the registered C++ tests:
 
 ```bash
 ctest --test-dir build/cpp --output-on-failure
 ```
 
-This executes the registered C++ tests and reports any failures.
-
 ### Testing Without the C++ Extension
 
-The Python implementation is designed to remain usable without the compiled extension.
+The Python implementation can be tested independently of the native C++ build.
 
-Python tests can be run independently of the native C++ build. Tests that specifically require native functionality depend on the extension being available.
+Tests specifically exercising native functionality require the compiled extension to be available.
 
 ## Testing Approach
 
-The test suites cover several aspects of the library:
+The test suites cover:
 
-- **Functional correctness:** Checks that implemented operations produce expected results.
-- **Input validation:** Checks handling of invalid arguments and unsupported configurations.
-- **Numerical behaviour:** Checks output shapes, finite values and numerical properties where applicable.
+- **Functional correctness:** Checks expected behaviour of implemented operations.
+- **Input validation:** Checks invalid arguments and unsupported configurations.
+- **Numerical behaviour:** Checks output shapes, finite values and relevant numerical properties.
 - **Backend dispatch:** Checks selection between Python and native implementations.
-- **Integration:** Checks that supported native operations work through the public Python interface.
-- **Error handling:** Checks that unsupported operations and runtime errors are handled appropriately.
+- **Integration:** Checks supported native operations through the public Python interface.
+- **Error handling:** Checks how unsupported operations and runtime errors are handled.
 
-## Current Test Coverage
+## Further Information
 
-The project includes separate Python and C++ test suites.
-
-Previously reported test results:
-
-- Python: 1,574 tests passed.
-- C++: 315 tests passed.
-
-These results represent the reported test runs during development and are not a guarantee that every future change will pass without regression.
-
-## Purpose
-
-The test suite supports development and maintenance by checking the behaviour of the library as new functionality is introduced.
-
-Testing is intended to help identify regressions, verify numerical behaviour and maintain consistency between the Python interface and supported native implementations.
+See the [Testing Documentation](../docs/testing/index.md) for further details about the project's testing approach.

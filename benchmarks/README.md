@@ -2,9 +2,9 @@
 
 ## Overview
 
-This directory contains benchmarks for comparing the performance of the Monte Carlo engine's Python and C++ backends.
+This directory contains benchmarks comparing the performance of the Python and C++ backends for selected Monte Carlo simulation operations.
 
-The benchmarks evaluate different implementations of the same simulation operations under matching workload sizes.
+The benchmarks evaluate corresponding implementations under matching workload sizes.
 
 The current benchmark script is:
 
@@ -12,10 +12,10 @@ The current benchmark script is:
 
 It compares:
 
-- Python backend implementations, using NumPy where applicable.
+- Python implementations, using NumPy where applicable.
 - Native C++ implementations exposed through the Python API.
 
-The purpose is to measure backend performance, identify potential bottlenecks, and guide future optimisation.
+The purpose is to measure backend performance, identify potential bottlenecks and inform optimisation decisions.
 
 ## Running the Benchmarks
 
@@ -90,6 +90,8 @@ Speedup is calculated using:
 
 A speedup greater than 1.0 indicates that C++ was faster. A value below 1.0 indicates that Python was faster.
 
+These measurements include the overhead associated with accessing the native implementation through the public Python API.
+
 ## Current Benchmark Coverage
 
 The benchmark currently covers:
@@ -103,33 +105,21 @@ Only operations with corresponding Python and C++ implementations are included.
 
 ## Limitations
 
-The current benchmark is intended as an initial performance assessment rather than a comprehensive evaluation of numerical computing performance.
+The current benchmark provides an initial performance assessment rather than a comprehensive evaluation of numerical computing performance.
 
 Known limitations include:
 
 - **Different random-number generators:** Python and C++ use different random-number generation implementations. The benchmarks compare execution time and output validity rather than requiring identical random samples.
 - **NumPy optimisation:** The Python backend uses NumPy's optimised implementations where applicable. NumPy operations already execute much of their work in compiled native code, so C++ is not automatically faster.
-- **Binding and conversion overhead:** Python-to-C++ conversion and binding overhead are included in the measurements. This reflects the performance experienced when using the public Python API, but does not isolate the execution time of the underlying C++ algorithms.
-- **Limited workload coverage:** Only selected operations with matching backend implementations are currently benchmarked.
+- **Binding and conversion overhead:** Python-to-C++ conversion and binding overhead are included in the measurements. This reflects performance through the public Python API but does not isolate the execution time of the underlying C++ algorithms.
+- **Limited workload coverage:** Only selected operations with matching backend implementations are benchmarked.
 - **Hardware dependence:** Results depend on processor architecture, available CPU resources, compiler settings, Python version and installed numerical libraries.
 - **Limited statistical analysis:** The current script reports timing measurements but does not perform a comprehensive statistical analysis of performance variation.
 
-Benchmark results should therefore be interpreted as measurements of the current public API implementations on the machine where they were executed.
-
-## Future Improvements
-
-As the Monte Carlo engine develops, the benchmarking framework can be extended to include:
-
-1. **SciPy comparisons:** Compare selected operations against SciPy where equivalent algorithms and workloads are available.
-2. **Larger workloads:** Investigate performance across substantially larger sample sizes.
-3. **Parallel scaling:** Measure how performance changes with different worker counts and CPU resources.
-4. **Memory profiling:** Measure memory consumption and allocation overhead for large simulations.
-5. **Algorithm-level benchmarks:** Separate Python binding and data-conversion overhead from the execution time of the underlying C++ algorithms.
-6. **Additional simulation methods:** Extend benchmark coverage as additional native C++ implementations become available.
-7. **Statistical performance analysis:** Include variability, standard deviation and confidence intervals for timing measurements.
+Results should therefore be interpreted as measurements of the current public API implementations on the machine where they were executed.
 
 ## Purpose
 
-The benchmark suite supports development decisions and helps identify areas where native acceleration provides practical benefits.
+The benchmark suite supports development decisions by identifying workloads where native implementations provide practical performance benefits.
 
-Performance optimisation will remain an ongoing process as the engine gains additional simulation methods and more advanced functionality.
+Performance should be assessed through measured results rather than assumptions about the advantages of either backend.

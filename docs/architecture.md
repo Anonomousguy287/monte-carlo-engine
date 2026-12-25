@@ -1,52 +1,36 @@
 # Architecture
 
-## 1. Overview
+## Overview
 
 Monte Carlo Engine is a Python library for Monte Carlo simulation and numerical optimisation, with an optional C++ backend for selected computational operations.
 
-The library is built around a Python-facing API. Users interact with the Python modules, while backend selection and communication with native C++ implementations are handled internally.
+The Python API is the primary interface. Users interact with Python modules, while backend selection and communication with native C++ implementations are handled internally.
 
 The main components are:
 
-- **Python API:** Provides the public interface, simulation functionality and optimisation algorithms.
-- **Backend dispatcher:** Selects between Python and C++ implementations when compatible native implementations are available.
-- **C++ core:** Implements selected computational operations in C++.
+- **Python API:** Public interface, simulation functionality and optimisation algorithms.
+- **Backend dispatcher:** Selects Python or C++ implementations when a compatible native adapter is available.
+- **C++ core:** Native implementations of selected computational operations.
 - **pybind11 bindings:** Expose native C++ functionality to Python.
-- **Test suites:** Validate Python functionality and native C++ implementations.
+- **Test suites:** Validate Python functionality, native implementations and their integration.
 
 The C++ backend is optional. The library remains usable through its Python implementation when the native extension is unavailable.
 
-## 2. Python API and Package Structure
+## Python API and Package Structure
 
-The package is organised into two primary functional areas: simulation and optimisation.
+The package is organised around two main functional areas: simulation and optimisation.
 
 ### Simulation
 
-The simulation module provides functionality for:
-
-- Random number generation and sampling.
-- Probability distributions.
-- Monte Carlo estimators and numerical integration.
-- Variance reduction techniques.
-- Convergence analysis and diagnostics.
-- Random walks and stochastic processes.
-- Batch and parallel simulation.
+The simulation module provides functionality for random sampling and probability distributions, Monte Carlo estimation and numerical integration, variance reduction, convergence analysis, stochastic processes, and batch or parallel simulation.
 
 ### Optimisation
 
-The optimisation module provides numerical optimisation methods, including:
-
-- Gradient-based optimisation.
-- Derivative-free optimisation.
-- Constrained optimisation.
-- Stochastic optimisation.
-- Optimisation diagnostics and convergence analysis.
+The optimisation module provides numerical optimisation methods, including gradient-based, derivative-free, constrained and stochastic approaches, together with diagnostics and convergence analysis.
 
 ### Public API
 
-The package-level `montecarlo/__init__.py` exposes selected classes and functions from the internal modules.
-
-This provides a consistent import interface without requiring users to know the internal package structure.
+The package-level `montecarlo/__init__.py` exposes selected classes and functions from internal modules. This provides a consistent import interface without requiring users to know the internal package structure.
 
 For example:
 
@@ -69,154 +53,106 @@ result = estimate_mean(samples)
 
 The public API remains Python-based regardless of which computational backend is selected.
 
-## 3. Python and C++ Integration
+## Python and C++ Integration
 
 The C++ backend is implemented as a native Python extension using pybind11.
-
-The main project components are:
 
 | Component | Responsibility |
 |---|---|
 | `cpp/include/` | C++ header files and declarations |
 | `cpp/src/` | C++ implementations |
 | `cpp/bindings.cpp` | Python bindings for native functionality |
-| `src/montecarlo/_cpp/` | Package location for the compiled extension |
+| `src/montecarlo/_cpp/` | Package namespace for the compiled extension |
 | `src/montecarlo/_backend.py` | Backend selection and dispatch |
 
-The extension is compiled as `_core` and imported internally by the Python backend dispatcher.
+The extension module is named `_core` and is imported internally by the Python backend dispatcher.
 
 ### Backend Dispatch
 
 The `_backend.py` module centralises backend selection through `dispatch()`.
 
-Python functions provide the main implementation and, where a compatible native implementation exists, a C++ adapter.
-
-The dispatcher supports three backend options:
+Python functions provide the main implementation and, where a compatible native implementation exists, a C++ adapter. The dispatcher supports three backend options:
 
 - **`auto`:** Uses a compatible C++ adapter when available; otherwise uses Python.
 - **`python`:** Always executes the Python implementation.
 - **`cpp`:** Requires a compatible native implementation and raises an error if one is unavailable.
 
-Native adapters handle differences between Python and C++ interfaces. This allows the Python API to maintain its expected argument conventions, return types and NumPy integration.
+Native adapters handle differences between Python and C++ interfaces. This allows the Python API to retain its expected argument conventions, return types and NumPy integration.
 
-Operations involving Python callbacks remain on the Python implementation where no compatible native adapter exists.
-
-If a native implementation raises an exception during execution, the exception is propagated rather than silently falling back to Python.
+Operations involving Python callbacks remain on the Python implementation where no compatible native adapter exists. If a native implementation raises an exception after execution begins, the exception is propagated rather than silently falling back to Python.
 
 ### Native Extension Availability
 
-The C++ extension is optional. The backend module attempts to import `_core` and records whether the extension loaded successfully.
+The C++ extension is optional. The backend module attempts to import `_core` and records whether the extension loaded successfully. This allows the package to operate in Python-only environments without the compiled extension.
 
-This allows the package to operate in Python-only environments without requiring the native extension to be installed.
+## Native Build Process
 
-## 4. Native Build Process
+The C++ backend is built separately using CMake. The build configuration uses C++17, Python development components and pybind11 to create the extension. GoogleTest is used for the native C++ test suite when testing is enabled.
 
-The C++ backend is built separately using CMake.
-
-The build configuration:
-
-- Requires CMake 3.18 or newer.
-- Uses the C++17 standard.
-- Requires Python development components.
-- Uses pybind11 to create the Python extension.
-- Uses GoogleTest for the native C++ test suite when testing is enabled.
-
-The `_core` extension is compiled from `bindings.cpp` and the implementation files in `cpp/src/`. Header files are included from `cpp/include/`.
-
-The compiled extension is placed in:
-
-```text
-src/montecarlo/_cpp/
-```
+The `_core` extension is compiled from `bindings.cpp` and implementation files in `cpp/src/`, with headers included from `cpp/include/`.
 
 ### Building the Extension
 
-The following commands configure and build the native extension:
+From the repository root, configure the C++ build:
 
 ```bash
 cmake -S cpp -B build/cpp \
   -Dpybind11_DIR="$(python -m pybind11 --cmakedir)" \
   -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
-
-cmake --build build/cpp
 ```
 
-The Python environment used for configuration must have pybind11 installed.
+Build it:
+
+```bash
+cmake --build build/cpp --config Release
+```
+
+The Python environment used for configuration must have pybind11 installed. The CMake build is separate from the setuptools package build; installing the Python package does not by itself compile the C++ extension.
+
+The compiled extension is made available in `src/montecarlo/_cpp/`. Locally built binary artefacts should not be committed to the repository.
 
 ### Running C++ Tests
 
-The native C++ test suite uses GoogleTest and is integrated with CTest.
-
-After configuring and building the project with testing enabled, run:
+The native C++ test suite uses GoogleTest and is integrated with CTest. After configuring and building with testing enabled, run:
 
 ```bash
 ctest --test-dir build/cpp --output-on-failure
 ```
 
-CMake can also be configured with `-DBUILD_TESTING=OFF` to build the extension without the C++ test target.
+To configure without the C++ test target, add `-DBUILD_TESTING=OFF` to the CMake configure command.
 
-### Python Package Installation
-
-The Python package uses setuptools as its build backend, with package discovery configured under `src/`.
-
-Project dependencies and optional development dependencies are declared in `pyproject.toml`.
-
-The CMake build is separate from the setuptools package build. Installing the Python package does not, by itself, compile the C++ extension.
-
-## 5. Testing Architecture
+## Testing Architecture
 
 The project maintains separate Python and C++ test suites.
 
 ### Python Tests
 
-The Python tests use pytest and cover simulation, optimisation, backend dispatch and integration behaviour.
-
-They validate the public Python API, numerical behaviour, argument validation and backend selection.
+The Python tests use pytest and cover simulation, optimisation, backend dispatch and integration behaviour. They validate the Python API, numerical behaviour, argument validation and backend selection.
 
 ### C++ Tests
 
-The C++ tests use GoogleTest and cover the native implementation independently.
+The C++ tests use GoogleTest and cover the native implementation independently. They are built through CMake and executed through CTest.
 
-They are compiled through the `cpp_tests` target and executed through CTest.
+The separate suites allow the Python interface and native implementations to be tested independently, while Python integration tests check that the two layers work together.
 
-The separate test suites allow the Python interface and native implementations to be tested independently.
+## Design Decisions
 
-## 6. Design Decisions
+**Python remains the public interface.** Users interact with the same Python API regardless of whether a compatible operation executes in Python or C++. Application code does not need to interact directly with native bindings.
 
-Several design decisions guide the organisation of the project.
+**The C++ backend is optional.** A Python-only installation remains functional. Native functionality provides an additional implementation rather than being a requirement for using the package.
 
-**Python remains the public interface.**
+**Backend selection is centralised.** Selection and dispatch are handled by `_backend.py`, avoiding duplicated selection logic across simulation modules.
 
-Users interact with the same Python API regardless of whether an operation executes in Python or C++. Application code does not need to interact directly with native bindings.
+**Native adapters preserve Python API behaviour.** Adapters handle differences in arguments, random-number generation and output formats.
 
-**The C++ backend is optional.**
+**Unsupported native operations remain in Python.** The presence of a C++ extension does not imply that every operation has a native implementation. The dispatcher selects C++ only when a compatible adapter is available.
 
-A Python-only installation remains functional. Native functionality provides an additional implementation rather than being a requirement for using the package.
+**Simulation and optimisation remain separate modules.** The package keeps simulation functionality distinct from numerical optimisation while exposing both through a unified Python interface.
 
-**Backend selection is centralised.**
+## Current Limitations
 
-Backend selection and dispatch are handled by `_backend.py`, avoiding duplicated selection logic across simulation modules.
+The C++ backend supports selected simulation and statistical operations rather than the entire public API. Operations that depend on Python callbacks or lack compatible native adapters remain Python-based. The optimisation module currently uses the Python implementation.
 
-**Native adapters preserve Python API behaviour.**
+The Python and C++ backends use different random-number generator implementations. Reproducibility is supported within each backend for a fixed seed or state, but identical random sequences across Python and C++ are not guaranteed.
 
-Python and C++ implementations do not always have identical interfaces. Adapters handle differences in arguments, random-number generation and output formats.
-
-**Unsupported native operations remain in Python.**
-
-The presence of a C++ extension does not imply that every operation has a native implementation. The dispatcher selects C++ only when a compatible adapter is available.
-
-**Simulation and optimisation remain separate modules.**
-
-The package keeps simulation functionality distinct from numerical optimisation while exposing both through a unified Python interface.
-
-## 7. Current Limitations
-
-The C++ backend currently supports selected simulation operations rather than the entire public API.
-
-Some operations rely on Python-specific functionality, including callback-driven algorithms and interfaces without compatible native adapters. These remain Python-based.
-
-The optimisation module currently uses the Python implementation.
-
-The Python and C++ backends also use different random-number generator implementations. Reproducibility is supported within each backend for a fixed seed or state, but identical random sequences across Python and C++ are not guaranteed.
-
-Native support can be expanded over time while retaining the existing Python-facing interface.
+Native support can be expanded while retaining the existing Python-facing interface.

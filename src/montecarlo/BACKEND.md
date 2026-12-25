@@ -1,8 +1,9 @@
+
 # Python / C++ Backend
 
 ## Overview
 
-The library provides a Python public API with an optional native C++ backend, integrated through pybind11.
+Monte Carlo Engine provides a Python public API with an optional native C++ backend, integrated through pybind11.
 
 The Python API remains the primary interface. Applications do not need to interact directly with the native extension.
 
@@ -40,11 +41,13 @@ Not every library operation has a native implementation. Backend selection is on
 
 | Backend | Behaviour |
 |---|---|
-| `auto` | Uses a compatible native implementation when available, otherwise falls back to Python. |
+| `auto` | Uses a compatible native implementation when available; otherwise falls back to Python. |
 | `python` | Forces execution through the Python implementation. |
 | `cpp` | Requires a compatible native implementation and raises an error if unavailable. |
 
 Automatic fallback occurs during backend selection. Exceptions raised after native execution begins are propagated rather than silently triggering Python execution.
+
+This ensures that explicitly requesting the C++ backend does not silently execute a different implementation.
 
 ## Native Integration
 
@@ -64,7 +67,7 @@ The native implementation is optional. Python-only installations continue to wor
 
 ## Currently Connected Adapters
 
-The following table documents the native adapters identified in the current backend integration.
+The following table documents the native adapters currently connected through the Python interface.
 
 | Python API | Native binding | Notes |
 |---|---|---|
@@ -130,14 +133,9 @@ Important limitations include:
 
 The Python implementation therefore remains the general-purpose execution path, while the C++ backend provides optional native implementations for selected workloads.
 
-## Future Development
+## Further Documentation
 
-Potential improvements include:
-
-- Extending native support to additional simulation operations.
-- Reducing Python-to-C++ conversion overhead.
-- Improving native parallel execution.
-- Expanding native statistical and numerical functionality.
-- Benchmarking individual algorithms separately from public API overhead.
-
-Native development will remain focused on operations where a C++ implementation provides practical benefits without compromising the consistency of the Python interface.
+- [`README.md`](README.md) — Overview of the Python package and its functionality.
+- [`../../README.md`](../../README.md) — Project overview, installation and quick start.
+- [`../../cpp/README.md`](../../cpp/README.md) — C++ backend build instructions and development information.
+- [`../../docs/architecture.md`](../../docs/architecture.md) — Project architecture and design.

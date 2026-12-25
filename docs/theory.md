@@ -2,31 +2,24 @@
 
 ## Overview
 
-This section documents the mathematical foundations underlying the Monte Carlo simulation and numerical optimisation methods implemented in Monte Carlo Engine.
+This section explains the mathematical foundations relevant to the Monte Carlo simulation and numerical optimisation methods implemented in Monte Carlo Engine. Its purpose is to make the principles behind the methods clear and connect mathematical formulations to their practical implementations.
 
-The objective is to make the mathematical principles behind the library transparent, explain how the algorithms are derived, and connect their theoretical properties to their practical implementations.
-
-Documentation covers the assumptions, mathematical formulations, derivations and limitations of the methods used throughout the library. Where appropriate, worked examples and numerical experiments are provided to demonstrate their behaviour.
+Coverage should follow the current library. A topic may be discussed for mathematical context, but the documentation must distinguish general theory from functionality actually implemented and exposed by the package.
 
 ## 1. Monte Carlo Methods
 
-Introduces the mathematical foundations of Monte Carlo simulation and stochastic estimation.
-
-Topics include:
+Introduces the foundations of Monte Carlo simulation and stochastic estimation:
 
 - Random variables and probability distributions.
 - Expected values, variance and standard deviation.
-- Law of Large Numbers.
-- Central Limit Theorem.
+- Law of Large Numbers and Central Limit Theorem.
 - Monte Carlo estimation and convergence.
 - Numerical integration using random sampling.
 - Confidence intervals and estimation error.
 
 ## 2. Estimator Derivations
 
-Documents the mathematical formulation and derivation of the estimators implemented in the library.
-
-Topics include:
+Documents the mathematical formulation of estimators implemented in the library, where applicable:
 
 - Sample mean and sample variance.
 - Probability and expected-value estimation.
@@ -36,90 +29,59 @@ Topics include:
 - Covariance, correlation and distribution summaries.
 - Estimator bias, consistency and efficiency.
 
-Each estimator should include its mathematical definition, relevant assumptions, derivation and practical interpretation.
+For each implemented estimator, explain its mathematical definition, assumptions, derivation and practical interpretation.
 
 ## 3. Variance Reduction Techniques
 
-Explains methods used to improve Monte Carlo estimator efficiency by reducing sampling variance.
+Explains variance reduction methods implemented by the library and the conditions under which they can improve estimator efficiency. Relevant topics include antithetic variates, control variates, importance sampling, common random numbers and importance-sampling diagnostics such as effective sample size.
 
-Topics include:
-
-- Antithetic variates.
-- Control variates.
-- Importance sampling and importance weighting.
-- Common random numbers.
-- Importance sampling diagnostics, including effective sample size.
-- Variance reduction and efficiency comparisons.
-
-Derivations should explain the underlying mathematical principles, conditions for effectiveness and potential limitations of each technique.
+Derivations should explain the underlying principles, conditions for effectiveness and potential limitations. Do not imply that every listed technique is available in the public API unless it is implemented.
 
 ## 4. Probability Distributions and Stochastic Processes
 
-Documents the probability models and stochastic processes used by the simulation module.
-
-Topics include:
+Documents probability models and stochastic processes relevant to the simulation module. Depending on implementation coverage, topics may include:
 
 - Continuous, discrete and multivariate probability distributions.
 - Probability density and mass functions, cumulative distribution functions and distribution moments.
-- Inverse transform sampling.
-- Rejection, stratified and weighted sampling.
-- Markov Chain Monte Carlo, including Metropolis–Hastings and Gibbs sampling.
+- Inverse transform, rejection, stratified and weighted sampling.
+- Markov Chain Monte Carlo methods, including Metropolis–Hastings and Gibbs sampling.
 - Random walks and multidimensional random walks.
 - Brownian motion and geometric Brownian motion.
 - Stochastic differential equations and numerical discretisation.
 - Particle transport and diffusion processes.
 
+The documentation should identify which models and algorithms are directly supported by the library and which are included only as theoretical context.
+
 ## 5. Numerical Optimisation
 
-Documents the mathematical foundations and update equations behind the optimisation algorithms.
+Documents the mathematical foundations and update equations for optimisation algorithms implemented in the optimisation module. Relevant topics may include objective functions, numerical differentiation, gradient-based methods, quasi-Newton methods, derivative-free methods, constrained optimisation and stochastic optimisation.
 
-Topics include:
-
-- Objective functions and optimisation problems.
-- Numerical differentiation and Hessian approximation.
-- Gradient descent, stochastic gradient descent and mini-batch methods.
-- Momentum and accelerated gradient methods.
-- Adagrad, RMSProp, Adam and AdamW.
-- Newton's method, BFGS and L-BFGS.
-- Conjugate gradient and coordinate descent methods.
-- Derivative-free and evolutionary optimisation.
-- Constrained optimisation, penalty methods and Lagrangian methods.
-- Stochastic approximation and simulation-based optimisation.
-- Bayesian optimisation and optimisation under uncertainty.
-
-Where applicable, each algorithm should include its update equations, derivation, convergence considerations and assumptions.
+For each implemented algorithm, include its update equations, assumptions, relevant convergence considerations and limitations. Avoid suggesting that an algorithm is part of the library solely because it appears in a general list of optimisation methods.
 
 ## 6. Numerical Analysis and Convergence
 
-Covers numerical properties relevant to the accuracy, stability and reliability of the implemented methods.
-
-Topics include:
+Covers numerical properties relevant to the accuracy, stability and reliability of implemented methods:
 
 - Numerical error and floating-point precision.
 - Convergence rates and stopping criteria.
 - Stability and conditioning.
 - Finite-difference approximation errors.
 - Sampling error and statistical uncertainty.
-- MCMC convergence diagnostics, including the Gelman–Rubin diagnostic.
-- Numerical limitations of iterative algorithms.
+- Relevant convergence diagnostics for implemented iterative or sampling algorithms.
 
 ## 7. Worked Examples and Visualisations
 
-Mathematical concepts are supplemented by worked examples and Jupyter notebooks.
-
-These provide numerical experiments, visualisations and comparisons that demonstrate how theoretical methods behave in practice.
-
-The notebooks are intended to complement the mathematical documentation rather than replace formal derivations or API documentation.
+Worked examples and Jupyter notebooks can supplement the mathematical explanations with numerical experiments, visualisations and comparisons. Notebooks should demonstrate the behaviour of implemented methods and complement, rather than replace, formal derivations and API documentation.
 
 ## Documentation Approach
 
-Mathematical documentation should aim to provide:
+Mathematical documentation should provide:
 
-- Clear definitions of mathematical notation.
+- Clear definitions of notation.
 - Derivations of important estimators and algorithms.
 - Explicit assumptions and conditions of applicability.
-- Explanation of algorithmic parameters and their effects.
+- Explanations of algorithmic parameters and their effects.
 - Discussion of convergence, accuracy and limitations.
 - References to relevant mathematical literature where appropriate.
 
-The emphasis is on connecting mathematical theory to the actual implementations within the library. Detailed explanations should reflect the algorithms and methods implemented, distinguishing between theoretical guarantees and practical numerical behaviour.
+The emphasis is on connecting mathematical theory to the actual implementations. Distinguish theoretical guarantees from practical numerical behaviour, and identify when a result depends on assumptions that may not hold in a particular application.

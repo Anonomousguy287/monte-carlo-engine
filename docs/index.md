@@ -1,12 +1,10 @@
 # Monte Carlo Engine
 
-A Python library for Monte Carlo simulation, statistical estimation, stochastic modelling and numerical optimisation, with an optional native C++ backend.
+Monte Carlo Engine is a Python library for Monte Carlo simulation, statistical estimation, stochastic modelling and numerical optimisation, with an optional native C++ backend for selected operations.
 
 ## Overview
 
-Monte Carlo Engine is an independent software and engineering project exploring numerical simulation methods, statistical techniques and optimisation algorithms.
-
-The library provides a consistent Python interface to its simulation and optimisation functionality, with selected native C++ implementations integrated through pybind11.
+The library provides a Python-facing interface to its simulation and optimisation functionality. Selected computational operations can use native C++ implementations exposed through pybind11. The native extension is optional; the Python implementation remains available without it.
 
 ## Main Components
 
@@ -28,34 +26,23 @@ The library provides a consistent Python interface to its simulation and optimis
 
 ### Computational Backends
 
-The library primarily uses Python and NumPy, with an optional C++ backend for selected operations.
-
-Backend selection supports automatic selection, explicit Python execution and explicit C++ execution where a compatible native implementation is available.
+Python and NumPy provide the primary implementation. Compatible operations may also be executed using the optional C++ backend. Backend selection supports automatic selection, explicit Python execution and explicit C++ execution where a compatible native implementation is available.
 
 ## Documentation
 
-Use the navigation to explore:
+Use the navigation to explore the usage guide, mathematical foundations, project architecture, backend design and API references.
 
-- **Usage:** Installation, examples and backend selection.
-- **Theory:** Mathematical foundations and numerical methods.
-- **Architecture:** Package organisation and Python/C++ integration.
-- **API Reference:** Python modules, classes and functions.
-
-## API Reference
-
-The public Python interface is organised into two main components:
-
-- **Simulation:** Sampling, probability distributions, statistical estimation, variance reduction, stochastic processes and parallel simulation.
-- **Optimisation:** Gradient-based, derivative-free, constrained and stochastic optimisation methods.
-
-The API reference uses mkdocstrings to document Python modules, classes, functions and their interfaces directly from the source code and docstrings.
-
-Detailed module references are organised by functionality to make individual components easier to navigate.
+- **Usage:** Installation, basic examples and backend selection.
+- **Theory:** Mathematical foundations and numerical methods relevant to the library.
+- **Architecture:** Package organisation, design decisions and Python/C++ integration.
+- **Backend:** Details of backend selection and native operation coverage.
+- **API reference:** Python modules, classes and functions documented from the source code.
+- **C++ reference:** Native C++ interfaces generated from the documented headers and source files.
 
 For an introduction to using the library, see the [Usage Guide](usage.md).
 
 ## Project Scope
 
-This is a Version 1.0 release of an independent engineering and software development project. It demonstrates numerical implementation, software architecture, testing and performance evaluation.
+Monte Carlo Engine is an independent software and engineering project. Its scope is the implementation and demonstration of numerical simulation, statistical and optimisation methods through a consistent Python interface, with selected native C++ support.
 
-The library will continue to evolve as additional functionality and improvements are developed.
+Documentation and examples should describe the functionality present in the current release. The API reference is generated from source code and docstrings; the C++ reference is generated separately using Doxygen.

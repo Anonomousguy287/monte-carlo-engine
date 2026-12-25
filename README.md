@@ -68,14 +68,28 @@ source .venv/bin/activate
 .venv\Scripts\Activate.ps1
 ```
 
-Upgrade pip and install the project:
+Install the project and its development dependencies:
 
 ```bash
 python -m pip install --upgrade pip
 pip install -e ".[dev]"
 ```
 
-The optional C++ extension requires a compatible C++ compiler, CMake and pybind11. Follow the C++ build instructions in the project documentation if you need to build or rebuild the native extension.
+### Building the C++ extension
+
+The optional native extension requires a compatible C++ compiler, CMake and pybind11.
+
+From the repository root, configure and build it with:
+
+```bash
+cmake -S cpp -B build/cpp \
+  -Dpybind11_DIR="$(python -m pybind11 --cmakedir)" \
+  -DCMAKE_BUILD_TYPE=Release
+
+cmake --build build/cpp --parallel
+```
+
+The Python implementation remains available without the compiled extension.
 
 ## Quick Start
 
@@ -143,78 +157,55 @@ See [Backend Architecture](src/montecarlo/BACKEND.md) for further details.
 
 ```text
 monte-carlo-engine/
-├── README.md
-├── LICENSE
-├── pyproject.toml
-├── uv.lock
-├── src/
+├── cpp/              # C++ backend and native implementations
+├── docs/             # Project documentation and API references
+│   └── notebooks/    # Mathematical and computational notebooks
+├── examples/         # Simulation, optimisation and application examples
+├── benchmarks/       # Performance benchmarks and results
+├── src/              # Python package
 │   └── montecarlo/
-│       ├── __init__.py
-│       ├── _backend.py
-│       ├── BACKEND.md
-│       ├── _cpp/
-│       ├── simulation/
-│       └── optimisation/
-├── cpp/
-│   ├── CMakeLists.txt
-│   ├── bindings.cpp
-│   ├── include/
-│   └── src/
-├── tests/
-│   ├── test_backend.py
-│   ├── test_backend_integration.py
-│   ├── simulation/
-│   ├── optimisation/
-│   └── cpp/
-├── examples/
-│   ├── README.md
-│   ├── try_cpp.py
-│   ├── simulation/
-│   ├── optimisation/
-│   └── applications/
-│       ├── common.py
-│       ├── engineering/
-│       └── finance/
-├── benchmarks/
-│   ├── results/
-│   └── simulation/
-│       ├── README.md
-│       └── benchmark_backends.py
-├── docs/
-│   ├── architecture.md
-│   ├── theory.md
-│   └── usage.md
-└── notebooks/
-    └── README.md
+├── tests/            # Python and C++ test suites
+├── .github/          # CI workflows
+├── Doxyfile          # Doxygen configuration
+├── mkdocs.yml        # MkDocs configuration
+├── pyproject.toml    # Python project configuration
+├── uv.lock           # Dependency lockfile
+├── LICENSE
+└── README.md
 ```
 
 Main directories:
 
 - `src/montecarlo/`: Python public API, simulation and optimisation functionality.
 - `cpp/`: C++ implementations, headers, bindings and native tests.
-- `tests/`: Python correctness and backend integration tests.
+- `tests/`: Python correctness and backend integration tests, alongside the C++ test suite.
 - `examples/`: Runnable examples covering simulation, optimisation, engineering and finance.
 - `benchmarks/`: Performance measurement scripts and results.
 - `docs/`: Project documentation, mathematical notes and design decisions.
-- `notebooks/`: Jupyter notebook work and exploratory demonstrations.
+- `docs/notebooks/`: Documentation relating to the project's notebook demonstrations.
 
 ## Testing
 
 Run the Python test suite:
 
 ```bash
-pytest
+python -m pytest
 ```
 
-Build and test the C++ components using CMake:
+Build and run the C++ test suite:
 
 ```bash
-cmake -S cpp -B build/cpp
-cmake --build build/cpp
+cmake -S cpp -B build/cpp \
+  -Dpybind11_DIR="$(python -m pybind11 --cmakedir)" \
+  -DCMAKE_BUILD_TYPE=Release
+
+cmake --build build/cpp --parallel
 ctest --test-dir build/cpp --output-on-failure
 ```
 
-The project uses automated tests to check numerical behaviour, input validation, reproducibility and consistency between supported Python and C++ implementations.
+The test suites check numerical behaviour, input validation, reproducibility and consistency between supported Python and C++ implementations.
+
+See the [Testing Documentation](https://anonomousguy287.github.io/monte-carlo-engine/testing/) for further information.
 
 ## Benchmarks
 
@@ -234,11 +225,11 @@ benchmarks/results/backend_benchmarks.csv
 
 The benchmarks measure the public API, including Python-to-C++ binding and data-conversion overhead. Initial measurements show that the Python/NumPy implementations are faster for the workloads tested so far. The native backend is therefore not presented as a universal performance improvement.
 
-Performance depends on workload size, implementation details, data conversion and hardware. Further native optimisation should be guided by measured results rather than assumed speed advantages.
+Performance depends on workload size, implementation details, data conversion and hardware. Optimisation decisions should be guided by measured results rather than assumed speed advantages.
 
 See the [simulation benchmark documentation](benchmarks/simulation/README.md) for methodology and results.
 
-## Comparison with established scientific libraries
+## Comparison with Established Scientific Libraries
 
 Monte Carlo Engine is an independent, focused project rather than a replacement for established scientific computing libraries.
 
@@ -252,12 +243,14 @@ Runnable examples are provided in the `examples/` directory.
 
 They demonstrate simulation workflows, optimisation methods and practical applications in engineering and finance.
 
+See the [Examples README](examples/README.md) for an overview and instructions.
+
 ## Documentation
 
 The documentation covers the library's design, mathematical foundations, usage and implementation details.
 
-- **[Project documentation](https://anonomousguy287.github.io/monte-carlo-engine/):** Main documentation site, including guides and API references.
-- **[C++ API reference](https://anonomousguy287.github.io/monte-carlo-engine/cpp-api/):** Detailed C++ symbol documentation generated using Doxygen.
+- **[Project Documentation](https://anonomousguy287.github.io/monte-carlo-engine/):** Main documentation site, including guides and API references.
+- **[C++ API Reference](https://anonomousguy287.github.io/monte-carlo-engine/cpp-api/):** Detailed C++ symbol documentation generated using Doxygen.
 - **[Architecture](docs/architecture.md):** Project structure, design decisions, backend integration and C++ build process.
 - **[Mathematical Theory](docs/theory.md):** Mathematical foundations behind the implemented methods.
 - **[Usage Guide](docs/usage.md):** Installation, basic usage, backend selection and examples.
@@ -271,18 +264,6 @@ The documentation covers the library's design, mathematical foundations, usage a
 - Performance depends on workload size, implementation details, data conversion and hardware.
 - The application examples are introductory demonstrations rather than production-level financial or engineering models.
 - The project has a smaller scope, user base and development history than established scientific computing libraries.
-
-## Future Development
-
-Potential areas for further development include:
-
-- Expanding native C++ support where benchmarking demonstrates a meaningful benefit.
-- Improving performance for larger simulation workloads.
-- Extending statistical diagnostics and convergence analysis.
-- Adding further optimisation algorithms and simulation methods.
-- Expanding engineering and financial applications.
-- Developing interactive Jupyter notebooks and educational demonstrations.
-- Improving documentation and benchmark coverage.
 
 ## Project Philosophy
 

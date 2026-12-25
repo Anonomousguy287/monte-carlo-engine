@@ -1,3 +1,4 @@
+
 # Monte Carlo Engine
 
 ## Overview
@@ -6,8 +7,8 @@ The `montecarlo` package provides tools for Monte Carlo simulation, statistical 
 
 The library is organised around two main areas:
 
-- **Simulation:** Provides random sampling, probability distributions, statistical estimation, stochastic processes, variance reduction and simulation utilities.
-- **Optimisation:** Provides gradient-based, derivative-free, constrained and stochastic optimisation methods, together with convergence analysis and diagnostic tools.
+- **Simulation:** Random sampling, probability distributions, statistical estimation, stochastic processes, variance reduction and simulation utilities.
+- **Optimisation:** Gradient-based, derivative-free, constrained and stochastic optimisation methods, together with convergence analysis and diagnostic tools.
 
 The package is primarily implemented in Python, with an optional native C++ backend for selected computational operations. The Python interface provides a consistent entry point to both implementations.
 
@@ -25,8 +26,6 @@ montecarlo/
 └── optimisation/
 ```
 
-### Core Components
-
 | Component | Purpose |
 |---|---|
 | `__init__.py` | Defines the package-level public interface and exports supported functionality. |
@@ -39,8 +38,6 @@ montecarlo/
 ## Simulation
 
 The simulation component provides functionality for generating random samples, estimating statistical quantities and modelling stochastic systems.
-
-Its main areas include:
 
 ### Random Sampling and Probability Distributions
 
@@ -94,8 +91,6 @@ These methods provide ways to improve the efficiency and precision of Monte Carl
 ## Numerical Optimisation
 
 The optimisation component provides algorithms for solving numerical optimisation problems across deterministic and stochastic settings.
-
-Its functionality is organised into several areas.
 
 ### Gradient-Based Optimisation
 
@@ -174,7 +169,7 @@ The Python interface is the primary way to use the library.
 
 An optional C++ extension, integrated through pybind11, provides native implementations for selected simulation and statistical operations.
 
-Backend selection is controlled through the `backend` argument where supported:
+Where supported, backend selection is controlled through the `backend` argument:
 
 | Backend | Behaviour |
 |---|---|
@@ -186,7 +181,7 @@ Native support is currently focused on selected simulation operations. The optim
 
 The C++ backend is optional, and the library remains usable without a compiled extension.
 
-For further details, see [`BACKEND.md`](BACKEND.md).
+For detailed information about backend selection, supported operations, dispatch behaviour and limitations, see [`BACKEND.md`](BACKEND.md).
 
 ## Limitations and Scope
 
@@ -200,7 +195,7 @@ Current limitations include:
 - **Numerical considerations:** Simulation and optimisation results depend on algorithm assumptions, numerical precision, input conditions and convergence behaviour.
 - **Application scope:** Included examples demonstrate individual techniques and are not intended to replace specialised production-grade financial or engineering software.
 
-These limitations reflect the current scope of the library and may change as additional functionality is developed.
+These limitations describe the current scope of the library.
 
 ## Basic Usage
 
@@ -242,7 +237,7 @@ The library follows several design principles:
 - **Consistent Python interface:** Users interact with the library through Python without needing to manage native implementation details.
 - **Modular organisation:** Simulation and optimisation functionality are separated into dedicated components.
 - **Optional native acceleration:** Selected operations can use C++ implementations without making the native extension a mandatory dependency.
-- **Explicit backend behaviour:** Backend selection is centralised and unsupported native operations do not silently execute through a different backend when explicitly requested.
+- **Explicit backend behaviour:** Backend selection is centralised, and unsupported native operations do not silently execute through a different backend when explicitly requested.
 - **Numerical validation:** Input validation and output checks are used throughout supported operations.
 - **Extensibility:** New algorithms and native implementations can be introduced without requiring applications to change their overall interface.
 
@@ -253,4 +248,3 @@ The library follows several design principles:
 - [`../../docs/architecture.md`](../../docs/architecture.md) — Internal architecture and design.
 - [`../../docs/theory.md`](../../docs/theory.md) — Mathematical and numerical background.
 - [`../../docs/usage.md`](../../docs/usage.md) — Usage instructions and examples.
-

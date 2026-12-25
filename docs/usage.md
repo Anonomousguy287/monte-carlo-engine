@@ -1,43 +1,40 @@
 # Usage Guide
 
-## 1. Overview
+## Overview
 
-This guide provides an introduction to installing and using the Monte Carlo simulation and numerical optimisation library. It outlines the Python interface, basic usage examples, computational backend selection, and available project resources.
+This guide introduces installation and basic use of Monte Carlo Engine. It outlines the Python interface, example workflows, backend selection and other project resources.
 
-The library provides tools for Monte Carlo simulation, statistical estimation, variance reduction, stochastic processes, and numerical optimisation. Selected operations also support execution through an optional C++ backend.
+The library provides tools for Monte Carlo simulation, statistical estimation, variance reduction, stochastic processes and numerical optimisation. Selected operations also support execution through an optional C++ backend.
 
-This document serves as a starting point for using the library. More detailed explanations of individual functions, algorithms, and implementation details are provided through the relevant source documentation and examples.
+This guide is an entry point. Detailed function interfaces are documented in the Python API reference, while mathematical and implementation details are covered in the theory and architecture documentation.
 
-## 2. Installation
+## Installation
 
 ### Requirements
 
-- Python 3.10 or later
-- NumPy
-- SciPy
-- Matplotlib
+The project requires Python 3.10 or later. Runtime dependencies are declared in `pyproject.toml`; the package uses NumPy and SciPy, with Matplotlib used by plotting functionality and examples where applicable.
 
-### Installing the package
+### Install the package
 
-Install the project in editable mode from its root directory:
+From the repository root, install the package in editable mode:
 
 ```bash
 pip install -e .
 ```
 
-For development and testing dependencies:
+For development dependencies managed by the project, use:
 
 ```bash
-pip install -e ".[dev]"
+uv sync --group dev
 ```
 
-The C++ extension is built separately using CMake. Refer to the [Architecture Documentation](architecture.md) for details about the native build process.
+The C++ extension is built separately using CMake. See the [Architecture Documentation](architecture.md) and [C++ backend README](https://github.com/Anonomousguy287/monte-carlo-engine/blob/feature/documentation/cpp/README.md) for native build instructions. Installing the Python package does not by itself build the native extension.
 
-## 3. Basic Usage
+## Basic Usage
 
-The library can be accessed through its Python API.
+The library is accessed through its Python API.
 
-### Generating random samples
+### Generating Random Samples
 
 The sampling module provides functions for generating random observations from probability distributions.
 
@@ -47,15 +44,15 @@ from montecarlo.simulation.sampling import uniform
 samples = uniform(
     low=0.0,
     high=1.0,
-    size=100_000
+    size=100_000,
 )
 ```
 
 This generates 100,000 samples from a uniform distribution over the interval [0, 1).
 
-### Monte Carlo integration
+### Monte Carlo Integration
 
-The library also provides numerical integration through Monte Carlo estimation.
+The library provides numerical integration through Monte Carlo estimation.
 
 ```python
 from montecarlo.simulation.estimators import integrate
@@ -66,122 +63,97 @@ result = integrate(
     upper=1.0,
     samples=100_000,
     seed=42,
-    confidence=0.95
+    confidence=0.95,
 )
 
 print(result)
 ```
 
-This example estimates the integral:
+The exact integral in this example is:
 
 \[
 \int_0^1 x^2\,dx = \frac{1}{3}
 \]
 
-The result is an estimate containing the statistical information provided by the library's `Estimate` type.
+The returned result contains the estimate and statistical information provided by the library's `Estimate` type.
 
-These examples demonstrate the basic workflow. Further functionality and more detailed demonstrations are available through the relevant modules, examples, and notebooks.
+## Computational Backend Selection
 
-## 4. Computational Backend Selection
-
-The library supports three backend selection modes through the `backend` parameter on compatible operations.
+Compatible operations support three backend modes through the `backend` parameter.
 
 | Backend | Behaviour |
 |---|---|
-| `"auto"` | Selects the C++ implementation when a compatible native operation is available; otherwise uses Python. |
+| `"auto"` | Selects a compatible C++ implementation when available; otherwise uses Python. |
 | `"python"` | Forces execution through the Python implementation. |
-| `"cpp"` | Forces execution through a compatible C++ implementation. Raises an error if the extension or compatible operation is unavailable. |
+| `"cpp"` | Requires a compatible C++ implementation and raises an error if the extension or operation is unavailable. |
 
-### Automatic selection
+### Automatic Selection
 
-The default option is `"auto"`. It allows the library to select an available implementation without requiring the user to manage backend selection manually.
+The default option is `"auto"`:
 
 ```python
 samples = uniform(
     low=0.0,
     high=1.0,
     size=100_000,
-    backend="auto"
+    backend="auto",
 )
 ```
 
-### Explicit backend selection
-
-Users can also select a particular implementation.
+### Explicit Backend Selection
 
 ```python
-# Use the Python implementation
-samples = uniform(
+python_samples = uniform(
     low=0.0,
     high=1.0,
     size=100_000,
-    backend="python"
+    backend="python",
 )
 
-# Use the C++ implementation
-samples = uniform(
+cpp_samples = uniform(
     low=0.0,
     high=1.0,
     size=100_000,
-    backend="cpp"
+    backend="cpp",
 )
 ```
 
-### Choosing a backend
+Only functions that explicitly support backend selection accept this argument. With `"auto"`, operations without a compatible native adapter use Python. An explicit `"cpp"` request for an unsupported operation raises an error.
 
-- **Automatic selection:** Recommended for general use. It selects a compatible implementation where available.
-- **Python:** Useful for debugging, comparing implementations, and operations that do not have native C++ support.
-- **C++:** Useful for explicitly testing native functionality and comparing its behaviour with the Python implementation.
+Automatic selection is recommended for general use. Python selection is useful for debugging and comparison, while explicit C++ selection is useful when testing native support. C++ execution is not guaranteed to be faster; performance depends on the operation, workload size and data-conversion overhead.
 
-Not every operation currently has a native C++ implementation. Operations without a compatible native implementation remain on the Python backend when automatic selection is used.
+For implementation details, see [Backend Design](backend.md).
 
-The C++ extension must be built and available for native execution. Additionally, C++ execution is not guaranteed to be faster for every workload. Performance depends on the operation, workload size, and associated data conversion overhead.
+## Examples and Applications
 
-For backend implementation details, see the
-[Backend Design](backend.md) documentation.
+The `examples/` directory contains demonstrations organised around simulation, optimisation and application problems. The examples include financial and engineering applications.
 
-## 5. Examples and Applications
+Jupyter notebooks are intended to provide interactive mathematical demonstrations, numerical experiments and visualisations. Consult the notebooks README when those materials are available.
 
-The `examples/` directory contains demonstrations of the library's functionality and practical applications.
+## Testing
 
-Examples are organised into the following areas:
+The project has separate Python and C++ test suites.
 
-- **Simulation:** Basic Monte Carlo simulation and numerical integration.
-- **Optimisation:** Demonstrations of numerical optimisation algorithms.
-- **Applications:** Engineering and financial applications of Monte Carlo methods.
-
-The `notebooks/` directory provides an environment for interactive demonstrations, experimentation, and visualisation.
-
-These resources illustrate how the library's functionality can be applied to practical problems through its Python interface.
-
-## 6. Testing
-
-The project includes separate Python and C++ test suites.
-
-### Python tests
-
-Run the Python test suite using:
+Run the Python tests from the repository root:
 
 ```bash
-pytest
+uv run pytest
 ```
 
-### C++ tests
-
-After configuring and building the C++ project with CMake, run:
+After configuring and building the C++ project with CMake, run the native tests:
 
 ```bash
 ctest --test-dir build/cpp --output-on-failure
 ```
 
-Further information about the C++ build process and project structure is available in the [Architecture Documentation](architecture.md).
+See the [Testing Documentation](testing/index.md) for further information.
 
-## 7. Further Documentation
+## Further Documentation
 
-The project documentation is organised into three main areas:
+- **Architecture:** Package structure, design decisions, Python/C++ integration and native build configuration.
+- **Mathematical theory:** Foundations and numerical methods relevant to the implemented functionality.
+- **Backend:** Backend selection, native adapters and limitations.
+- **API reference:** Detailed Python interfaces.
+- **C++ reference:** Native C++ declarations and implementation documentation.
 
-- **Architecture:** Project structure, design decisions, Python/C++ integration, and native build configuration.
-- **Mathematical Theory:** Mathematical foundations, estimator derivations, variance reduction, stochastic processes, and optimisation methods.
-- **Usage:** Installation, public API examples, backend selection, and available project resources.
-
-For practical demonstrations, refer to the `examples/` and `notebooks/` directories.
+For practical demonstrations, see the `examples/` directory and, when available, the `notebooks/` directory.
