@@ -53,6 +53,9 @@ markdown_extensions:
   - toc:
       permalink: true
 
+extra_javascript:
+  - https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-mml-chtml.js
+
 nav:
   - Home: index.md
 
@@ -129,4 +132,4 @@ nav:
       - Development Guide: development.md
       - Documentation Guide: documentation-guide.md
       
-  # - Notebooks: notebooks/README.md
+  - Notebooks: notebooks/README.md

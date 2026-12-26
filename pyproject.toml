@@ -33,6 +33,7 @@ testpaths = ["tests"]
 
 [dependency-groups]
 dev = [
+    "jupyterlab>=4.6.7",
     "mkdocs>=1.6.1",
     "mkdocs-material>=9.7.7",
     "mkdocstrings[python]>=1.0.6",

@@ -277,4 +277,4 @@ See the repository licence for terms of use.
 
 ## Acknowledgements
 
-AI tools were used to assist with drafting and refining parts of the project's documentation. Technical content, implementation decisions and project development remain the responsibility of the author.
+AI tools were used to assist with drafting and refining parts of the project's documentation and jupyter notebooks. Technical content, implementation decisions and project development remain the responsibility of the author.
