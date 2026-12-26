@@ -1,30 +1,58 @@
 # Testing
 
-The repository contains Python tests for simulation, optimisation and backend integration, plus C++ tests for the native implementation.
+The repository includes Python and C++ test suites to verify the correctness of the simulation engine, optimisation algorithms and native backend integration.
 
-The tests are organised by subsystem:
+## Test organisation
 
-- `tests/simulation/` covers simulation core behaviour, distributions, sampling, estimators, variance reduction, convergence, random walks and parallel utilities.
-- `tests/optimisation/` covers the optimisation base classes, gradient-based, derivative-free, constrained and stochastic algorithms, plus diagnostics.
-- `tests/test_backend.py` and `tests/test_backend_integration.py` cover backend selection and integration.
-- `tests/cpp/` contains native C++ unit tests for sampling, distributions, estimators, statistics, convergence, variance reduction, random walks, numerical utilities and parallel operations.
+Tests are grouped by subsystem:
 
-## Run the Python tests
+| Directory / File | Purpose |
+|---|---|
+| `tests/simulation/` | Simulation, distributions, sampling, estimators, variance reduction, convergence and random walks. |
+| `tests/optimisation/` | Optimisation algorithms, constraints, diagnostics and related functionality. |
+| `tests/test_backend.py` | Backend selection and configuration. |
+| `tests/test_backend_integration.py` | Integration between the Python interface and native C++ backend. |
+| `tests/cpp/` | Native C++ unit tests for the C++ implementation. |
+
+Individual test files focus on specific components within these areas.
+
+## Running the Python tests
 
 From the repository root:
 
 ```bash
+uv sync --extra dev --group dev
 uv run pytest
 ```
 
-## Build and run the C++ tests
+This runs the complete Python test suite.
 
-Use the project's CMake configuration. For example:
+To run a particular subsystem:
+
+```bash
+uv run pytest tests/simulation/
+uv run pytest tests/optimisation/
+```
+
+## Building and running the C++ tests
+
+Configure and build the C++ project:
 
 ```bash
 cmake -S cpp -B build/cpp
 cmake --build build/cpp
+```
+
+Run the C++ tests:
+
+```bash
 ctest --test-dir build/cpp --output-on-failure
 ```
 
-The exact CMake options depend on the repository's `cpp/CMakeLists.txt`. The C++ test suite may require GoogleTest when testing is enabled.
+The C++ test configuration may require GoogleTest and any additional dependencies specified by the project's CMake configuration.
+
+## Continuous integration
+
+GitHub Actions automatically runs the Python and C++ test suites across the configured Python versions when changes are pushed or pull requests are opened.
+
+This helps ensure that changes do not introduce regressions across the supported environments.

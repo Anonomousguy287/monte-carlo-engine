@@ -86,6 +86,7 @@ nav:
 
   - Testing:
       - Overview: testing/index.md
+      - Test Inventory: testing/test-inventory.md
 
   - API Reference:
       - Python API:
