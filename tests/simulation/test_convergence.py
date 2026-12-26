@@ -1,4 +1,3 @@
-
 """Tests for Monte Carlo convergence diagnostics."""
 
 import numpy as np
@@ -16,7 +15,6 @@ from montecarlo.simulation.convergence import (
     running_standard_error,
     running_variance,
 )
-
 
 # running_mean
 
@@ -70,7 +68,6 @@ def test_running_mean_rejects_nan():
 def test_running_mean_rejects_infinity():
     with pytest.raises(ValueError, match="finite"):
         running_mean([1.0, np.inf, 3.0])
-
 
 # running_variance
 
@@ -139,7 +136,6 @@ def test_running_variance_is_numerically_stable_for_large_values():
 
     assert result[-1] == pytest.approx(np.var(values, ddof=1))
 
-
 # running_standard_error
 
 def test_running_standard_error_matches_sample_variance_formula():
@@ -180,7 +176,6 @@ def test_running_standard_error_empty_input_returns_empty_array():
 def test_running_standard_error_rejects_non_finite_values():
     with pytest.raises(ValueError, match="finite"):
         running_standard_error([1.0, np.inf, 3.0])
-
 
 # confidence_interval_evolution
 
@@ -258,7 +253,6 @@ def test_confidence_interval_handles_single_observation():
 def test_confidence_interval_rejects_non_finite_values():
     with pytest.raises(ValueError, match="finite"):
         confidence_interval_evolution([1.0, np.inf, 3.0])
-
 
 # check_running_mean_stability
 
@@ -367,7 +361,6 @@ def test_stability_rejects_non_finite_values():
             window=1,
         )
 
-
 # convergence_rate
 
 def test_convergence_rate_returns_standard_monte_carlo_rate():
@@ -453,7 +446,6 @@ def test_convergence_rate_rejects_non_finite_values():
 def test_convergence_rate_rejects_nan_errors():
     with pytest.raises(ValueError, match="finite"):
         convergence_rate([10, 100], [1.0, np.nan])
-
 
 # error_vs_sample_size
 
@@ -568,7 +560,6 @@ def test_error_vs_sample_size_rejects_multidimensional_values():
     with pytest.raises(ValueError, match="1D array"):
         error_vs_sample_size(np.ones((2, 2)), true_value=1.0)
 
-
 # compare_variance_reduction
 
 def test_variance_reduction_returns_variance_for_each_method():
@@ -645,7 +636,6 @@ def test_variance_reduction_returns_float_values():
     })
 
     assert isinstance(result["method"], float)
-
 
 # check_repeatability
 
@@ -733,7 +723,6 @@ def test_repeatability_rejects_non_finite_results():
 def test_repeatability_returns_boolean():
     result = check_repeatability([[1.0, 2.0], [1.0, 2.0]])
     assert isinstance(result, bool)
-
 
 # gelman_rubin
 
@@ -854,7 +843,6 @@ def test_gelman_rubin_rejects_infinite_values():
 
     with pytest.raises(ValueError, match="finite"):
         gelman_rubin(chains)
-
 
 # Cross-function consistency
 

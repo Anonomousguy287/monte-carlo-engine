@@ -1,3 +1,9 @@
+/**
+ * @file random.cpp
+ * @brief Seeded random-number generation and deterministic management of independent random streams.
+ *
+ * Implementation details for the declarations in the corresponding public header.
+ */
 
 #include "montecarlo/random.hpp"
 

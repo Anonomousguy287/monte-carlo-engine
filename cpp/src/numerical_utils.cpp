@@ -1,3 +1,9 @@
+/**
+ * @file numerical_utils.cpp
+ * @brief Numerically stable helper routines used by the simulation and estimation components.
+ *
+ * Implementation details for the declarations in the corresponding public header.
+ */
 
 #include "montecarlo/numerical_utils.hpp"
 
@@ -22,11 +28,7 @@ double checked_result(double value, const std::string& operation_name) {
 }
 
 } // namespace
-
-// -----------------------------------------------------------------------------
 // Finite-value checks
-// -----------------------------------------------------------------------------
-
 bool all_finite(const std::vector<double>& values) {
     for (double value : values) {
         if (!std::isfinite(value)) {
@@ -47,11 +49,7 @@ void validate_finite_values(
         );
     }
 }
-
-// -----------------------------------------------------------------------------
 // Compensated summation
-// -----------------------------------------------------------------------------
-
 double compensated_sum(const std::vector<double>& values) {
     validate_finite_values(values, "values");
 
@@ -96,11 +94,7 @@ double compensated_sum(const std::vector<double>& values) {
         "compensated_sum"
     );
 }
-
-// -----------------------------------------------------------------------------
 // Compensated mean
-// -----------------------------------------------------------------------------
-
 double compensated_mean(const std::vector<double>& values) {
     if (values.empty()) {
         throw std::invalid_argument(
@@ -151,11 +145,7 @@ double compensated_mean(const std::vector<double>& values) {
         "compensated_mean"
     );
 }
-
-// -----------------------------------------------------------------------------
 // Scalar validation
-// -----------------------------------------------------------------------------
-
 void validate_finite(
     double value,
     const std::string& parameter_name

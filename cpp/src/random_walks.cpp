@@ -1,3 +1,9 @@
+/**
+ * @file random_walks.cpp
+ * @brief Implementations of one-dimensional and multidimensional stochastic-process simulations.
+ *
+ * Implementation details for the declarations in the corresponding public header.
+ */
 
 #include "montecarlo/random_walks.hpp"
 #include "montecarlo/random.hpp"
@@ -15,12 +21,7 @@ constexpr double pi = 3.141592653589793238462643383279502884;
 constexpr double minimum_uniform = std::numeric_limits<double>::min();
 
 } //namespace
-
-
-// -----------------------------------------------------------------------------
 // Validation helpers
-// -----------------------------------------------------------------------------
-
 void validate_finite(double value, const char* name) {
     if (!std::isfinite(value)) {
         throw std::invalid_argument(
@@ -110,11 +111,7 @@ void validate_nonempty_function(
         );
     }
 }
-
-// -----------------------------------------------------------------------------
 // Option validation
-// -----------------------------------------------------------------------------
-
 void validate_random_walk_options(
     const RandomWalkOptions& options
 ) {
@@ -166,11 +163,7 @@ void validate_particle_options(
     validate_nonnegative(options.diffusion, "diffusion");
     validate_positive(options.time_step, "time_step");
 }
-
-// -----------------------------------------------------------------------------
 // Random number helpers
-// -----------------------------------------------------------------------------
-
 ScalarPath standard_normal_samples(
     std::size_t count,
     std::uint64_t seed
@@ -259,11 +252,7 @@ void validate_multidimensional_size(
         );
     }
 }
-
-// -----------------------------------------------------------------------------
 // Independent random seeds for separate paths
-// -----------------------------------------------------------------------------
-
 std::uint64_t derive_random_walk_seed(
     std::uint64_t master_seed,
     std::uint64_t stream_id
@@ -279,11 +268,7 @@ std::uint64_t derive_random_walk_seed(
 
     return value ^ (value >> 31U);
 }
-
-// -----------------------------------------------------------------------------
 // One-dimensional random walk
-// -----------------------------------------------------------------------------
-
 ScalarPath simulate_random_walk_1d(
     std::size_t steps,
     std::uint64_t seed,
@@ -315,11 +300,7 @@ ScalarPath simulate_random_walk_1d(
 
     return path;
 }
-
-// -----------------------------------------------------------------------------
 // Multidimensional random walk
-// -----------------------------------------------------------------------------
-
 VectorPath simulate_random_walk_multidimensional(
     std::size_t steps,
     std::size_t dimensions,
@@ -369,11 +350,7 @@ VectorPath simulate_random_walk_multidimensional(
 
     return path;
 }
-
-// -----------------------------------------------------------------------------
 // Batch one-dimensional random walks
-// -----------------------------------------------------------------------------
-
 ScalarPaths simulate_random_walk_1d_batch(
     std::size_t path_count,
     std::size_t steps,
@@ -399,11 +376,7 @@ ScalarPaths simulate_random_walk_1d_batch(
 
     return paths;
 }
-
-// -----------------------------------------------------------------------------
 // Batch multidimensional random walks
-// -----------------------------------------------------------------------------
-
 VectorPaths simulate_random_walk_multidimensional_batch(
     std::size_t path_count,
     std::size_t steps,
@@ -436,11 +409,7 @@ VectorPaths simulate_random_walk_multidimensional_batch(
 
     return paths;
 }
-
-// -----------------------------------------------------------------------------
 // Brownian motion
-// -----------------------------------------------------------------------------
-
 BrownianPath simulate_brownian_motion(
     std::size_t steps,
     std::uint64_t seed,
@@ -482,11 +451,7 @@ BrownianPath simulate_brownian_motion(
 
     return result;
 }
-
-// -----------------------------------------------------------------------------
 // Batch Brownian motion
-// -----------------------------------------------------------------------------
-
 std::vector<BrownianPath> simulate_brownian_motion_batch(
     std::size_t path_count,
     std::size_t steps,
@@ -512,11 +477,7 @@ std::vector<BrownianPath> simulate_brownian_motion_batch(
 
     return paths;
 }
-
-// -----------------------------------------------------------------------------
 // Geometric Brownian motion
-// -----------------------------------------------------------------------------
-
 GeometricBrownianPath simulate_geometric_brownian_motion(
     std::size_t steps,
     std::uint64_t seed,
@@ -565,11 +526,7 @@ GeometricBrownianPath simulate_geometric_brownian_motion(
 
     return result;
 }
-
-// -----------------------------------------------------------------------------
 // Batch geometric Brownian motion
-// -----------------------------------------------------------------------------
-
 std::vector<GeometricBrownianPath>
 simulate_geometric_brownian_motion_batch(
     std::size_t path_count,
@@ -600,11 +557,7 @@ simulate_geometric_brownian_motion_batch(
 
     return paths;
 }
-
-// -----------------------------------------------------------------------------
 // Euler-Maruyama stochastic differential equation solver
-// -----------------------------------------------------------------------------
-
 SdePath simulate_sde_euler_maruyama(
     std::size_t steps,
     std::uint64_t seed,
@@ -658,11 +611,7 @@ SdePath simulate_sde_euler_maruyama(
 
     return result;
 }
-
-// -----------------------------------------------------------------------------
 // Milstein stochastic differential equation solver
-// -----------------------------------------------------------------------------
-
 SdePath simulate_sde_milstein(
     std::size_t steps,
     std::uint64_t seed,
@@ -731,11 +680,7 @@ SdePath simulate_sde_milstein(
 
     return result;
 }
-
-// -----------------------------------------------------------------------------
 // Batch Euler-Maruyama simulations
-// -----------------------------------------------------------------------------
-
 std::vector<SdePath> simulate_sde_euler_maruyama_batch(
     std::size_t path_count,
     std::size_t steps,
@@ -771,11 +716,7 @@ std::vector<SdePath> simulate_sde_euler_maruyama_batch(
 
     return paths;
 }
-
-// -----------------------------------------------------------------------------
 // Particle transport simulation
-// -----------------------------------------------------------------------------
-
 ParticleTransportPath simulate_particle_transport(
     std::size_t steps,
     std::uint64_t seed,
@@ -840,11 +781,7 @@ ParticleTransportPath simulate_particle_transport(
 
     return result;
 }
-
-// -----------------------------------------------------------------------------
 // Batch particle transport simulations
-// -----------------------------------------------------------------------------
-
 std::vector<ParticleTransportPath>
 simulate_particle_transport_batch(
     std::size_t path_count,

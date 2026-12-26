@@ -1,0 +1,135 @@
+site_name: Monte Carlo Engine
+site_description: Monte Carlo simulation and numerical optimisation library
+site_author: Project Documentation
+
+repo_name: Monte Carlo Engine
+repo_url: https://github.com/Anonomousguy287/monte-carlo-engine
+
+exclude_docs: |
+  /doxygen-mainpage.md
+
+theme:
+  name: material
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.top
+    - navigation.indexes
+    - content.code.copy
+    - search.suggest
+    - search.highlight
+  palette:
+    - scheme: default
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+    - scheme: slate
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+
+plugins:
+  - search
+  - mkdocstrings:
+      handlers:
+        python:
+          paths:
+            - src
+          options:
+            docstring_style: google
+            show_source: false
+            show_root_heading: true
+            show_signature_annotations: true
+            members_order: source
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - tables
+  - pymdownx.details
+  - pymdownx.superfences
+  - pymdownx.arithmatex:
+      generic: true
+  - toc:
+      permalink: true
+
+extra_javascript:
+  - https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-mml-chtml.js
+
+nav:
+  - Home: index.md
+
+  - User Guide:
+      - Usage: usage.md
+
+  - Concepts:
+      - Theory: theory.md
+      - Architecture: architecture.md
+      - Backend Design: backend.md
+
+  - Simulation:
+      - Overview: simulation/index.md
+      - Core: simulation/core.md
+      - Estimators: simulation/estimators.md
+      - Distributions: simulation/distributions.md
+      - Sampling: simulation/sampling.md
+      - Variance Reduction: simulation/variance-reduction.md
+      - Convergence: simulation/convergence.md
+      - Random Walks: simulation/random-walks.md
+      - Parallel: simulation/parallel.md
+
+  - Optimisation:
+      - Overview: optimisation/index.md
+      - Base: optimisation/base.md
+      - Gradient-based: optimisation/gradient-based.md
+      - Derivative-free: optimisation/derivative-free.md
+      - Constrained: optimisation/constrained.md
+      - Stochastic: optimisation/stochastic.md
+      - Diagnostics: optimisation/diagnostics.md
+
+  - Testing:
+      - Overview: testing/index.md
+      - Test Inventory: testing/test-inventory.md
+
+  - API Reference:
+      - Python API:
+          - Overview: api/python/index.md
+          - Backend Internals: api/python/_backend.md
+          - Source Coverage Audit: api/python/source-coverage-audit.md
+          - Backend Dispatch: api/python/backend-dispatch.md
+          - Simulation Core: api/python/simulation-core.md
+          - Estimators: api/python/simulation-estimators.md
+          - Distributions: api/python/simulation-distributions.md
+          - Sampling: api/python/simulation-sampling.md
+          - Variance Reduction: api/python/simulation-variance_reduction.md
+          - Convergence: api/python/simulation-convergence.md
+          - Random Walks: api/python/simulation-random_walks.md
+          - Parallel: api/python/simulation-parallel.md
+          - Optimisation Base: api/python/optimisation-base.md
+          - Gradient-based: api/python/optimisation-gradient_based.md
+          - Derivative-free: api/python/optimisation-derivative_free.md
+          - Constrained: api/python/optimisation-constrained.md
+          - Stochastic: api/python/optimisation-stochastic.md
+          - Diagnostics: api/python/optimisation-diagnostics.md
+
+  - C++ Reference:
+      - Overview: cpp-reference/index.md
+      - Random Number Generation: cpp-reference/random.md
+      - Sampling: cpp-reference/sampling.md
+      - Estimators: cpp-reference/estimators.md
+      - Distributions: cpp-reference/distributions.md
+      - Statistics: cpp-reference/statistics.md
+      - Variance Reduction: cpp-reference/variance-reduction.md
+      - Convergence: cpp-reference/convergence.md
+      - Parallel Execution: cpp-reference/parallel.md
+      - Stochastic Processes: cpp-reference/random-walks.md
+      - Numerical Utilities: cpp-reference/numerical-utils.md
+      - Python Bindings: cpp-reference/bindings.md
+      - Build and Test: cpp-reference/build-and-test.md
+
+  - Development:
+      - Doxygen Documentation: cpp.md
+      - Development Guide: development.md
+      - Documentation Guide: documentation-guide.md
+      
+  - Notebooks: notebooks/README.md

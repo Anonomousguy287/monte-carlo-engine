@@ -1,4 +1,3 @@
-
 #include "montecarlo/numerical_utils.hpp"
 
 #include <gtest/gtest.h>

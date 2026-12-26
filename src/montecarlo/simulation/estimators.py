@@ -1,11 +1,9 @@
-"""Basic Monte Carlo estimators.
+"""Monte Carlo estimators and online summary statistics.
 
-The module provides IID Monte Carlo estimators for means, variances,
-probabilities and integrals, plus a batch-updatable mean accumulator.
-
-Confidence intervals for means and integrals use a normal approximation.
-The variance interval uses a plug-in asymptotic standard error and is also
-an approximation. Probability estimates use the Wilson score interval.
+Provides expectation, variance and event-probability estimation, Monte Carlo
+integration over one- and multi-dimensional boxes, and an online mean
+accumulator. Estimator functions use caller-supplied vectorised functions and
+samplers and return an :class:`Estimate` containing uncertainty information.
 """
 
 from dataclasses import dataclass
@@ -22,7 +20,18 @@ Sampler = Callable[[int, np.random.Generator], np.ndarray]
 
 @dataclass(frozen=True)
 class Estimate:
-    """Point estimate and basic uncertainty statistics."""
+    """Point estimate and uncertainty summary returned by estimator functions.
+
+Attributes:
+    value: Estimated quantity.
+    standard_error: Estimated standard error of the point estimate.
+    confidence_interval: Two-sided confidence interval as ``(lower, upper)``.
+    samples: Number of observations used in the estimate.
+
+The interval method depends on the estimator. Mean and integral estimates use
+a normal approximation, while probability estimates use a Wilson score
+interval.
+"""
 
     value: float
     standard_error: float
@@ -187,7 +196,31 @@ def estimate_mean(
     confidence: float = 0.95,
     backend: str = "auto",
 ) -> Estimate:
-    """Estimate E[function(X)] for samples drawn by ``sampler``."""
+    """Estimate the expectation of a function of sampled inputs.
+
+The sampler generates inputs and ``function`` maps those inputs to one real
+observation per sample. The observations are summarised using their sample
+mean and the standard error ``s / sqrt(N)``.
+
+Args:
+    function: Vectorised function applied to the sampled values. It must return
+        a one-dimensional array containing one real value per sample.
+    sampler: Callable receiving ``(samples, rng)`` and returning the sampled
+        inputs. Its first dimension must equal the requested sample count.
+    samples: Number of observations; must be an integer of at least two.
+    seed: Optional seed used to create the NumPy random generator.
+    confidence: Confidence level strictly between zero and one.
+    backend: Backend selection for supported summary calculations:
+        ``"auto"``, ``"python"`` or ``"cpp"``.
+
+Returns:
+    Estimate: Sample mean, estimated standard error, normal-approximation
+    confidence interval and sample count.
+
+Raises:
+    ValueError: If the sample count, confidence level, sampler output or
+        function output is invalid, non-real or non-finite.
+"""
     samples = _validate_samples(samples)
     confidence = _validate_confidence(confidence)
     rng = np.random.default_rng(seed)
@@ -205,13 +238,31 @@ def estimate_variance(
     seed: int | None = None,
     confidence: float = 0.95,
 ) -> Estimate:
-    """Estimate Var(function(X)) with a plug-in asymptotic standard error.
+    """Estimate the variance of a function of sampled inputs.
 
-    The standard error is estimated as sqrt((m4 - s^4) / N), where m4 is
-    the empirical fourth central moment and s^2 is the sample variance.
-    This approximation assumes a finite fourth central moment and is not
-    an exact small-sample confidence interval.
-    """
+The function is evaluated once for each sampled input. The returned point
+estimate is the unbiased sample variance (using ``ddof=1``). Its standard
+error uses a plug-in asymptotic estimate based on the empirical fourth
+central moment.
+
+Args:
+    function: Vectorised function returning one real observation per sample.
+    sampler: Callable receiving ``(samples, rng)`` and returning sampled inputs.
+    samples: Number of observations; must be an integer of at least two.
+    seed: Optional seed used to create the NumPy random generator.
+    confidence: Confidence level strictly between zero and one.
+
+Returns:
+    Estimate: Sample variance, estimated standard error, normal-approximation
+    confidence interval and sample count.
+
+Raises:
+    ValueError: If inputs, sampler output or function output are invalid.
+
+Notes:
+    The standard-error approximation assumes a finite fourth central moment.
+    The resulting interval is asymptotic, not an exact small-sample interval.
+"""
     samples = _validate_samples(samples)
     confidence = _validate_confidence(confidence)
     rng = np.random.default_rng(seed)
@@ -240,7 +291,28 @@ def estimate_probability(
     seed: int | None = None,
     confidence: float = 0.95,
 ) -> Estimate:
-    """Estimate P(event(X)) using an indicator and a Wilson interval."""
+    """Estimate the probability that an event occurs.
+
+The event is evaluated for each sampled input and must return one boolean or
+zero/one value per sample. The point estimate is the observed proportion of
+successes. The confidence interval is the Wilson score interval.
+
+Args:
+    event: Vectorised event function returning a one-dimensional array of
+        booleans or values equal to zero or one.
+    sampler: Callable receiving ``(samples, rng)`` and returning sampled inputs.
+    samples: Number of observations; must be an integer of at least two.
+    seed: Optional seed used to create the NumPy random generator.
+    confidence: Confidence level strictly between zero and one.
+
+Returns:
+    Estimate: Estimated probability, binomial standard error, Wilson score
+    confidence interval and sample count.
+
+Raises:
+    ValueError: If the sample count, confidence, sampler output or event output
+        is invalid.
+"""
     samples = _validate_samples(samples)
     confidence = _validate_confidence(confidence)
     rng = np.random.default_rng(seed)
@@ -277,7 +349,33 @@ def integrate(
     seed: int | None = None,
     confidence: float = 0.95,
 ) -> Estimate:
-    """Estimate the one-dimensional integral over [lower, upper]."""
+    """Estimate a one-dimensional integral using Monte Carlo sampling.
+
+Uniform samples are drawn over ``[lower, upper]``. Function evaluations are
+multiplied by the interval width, converting their sample mean into an
+estimate of the integral.
+
+Args:
+    function: Vectorised integrand, evaluated on a one-dimensional array of
+        sampled points. It must return one real value per point.
+    lower: Finite lower integration bound.
+    upper: Finite upper integration bound, strictly greater than ``lower``.
+    samples: Number of Monte Carlo samples; defaults to 100,000.
+    seed: Optional seed used to initialise the random generator.
+    confidence: Confidence level strictly between zero and one.
+
+Returns:
+    Estimate: Integral estimate, estimated standard error, normal-approximation
+    confidence interval and sample count.
+
+Raises:
+    ValueError: If bounds are not finite real numbers with ``upper > lower``,
+        the interval width overflows, or sampling/function inputs are invalid.
+
+Notes:
+    This is a plain Monte Carlo estimator. Its uncertainty estimate is based
+    on the sampled integrand values.
+"""
     samples = _validate_samples(samples)
     confidence = _validate_confidence(confidence)
 
@@ -312,7 +410,30 @@ def integrate_box(
     seed: int | None = None,
     confidence: float = 0.95,
 ) -> Estimate:
-    """Estimate an N-dimensional integral over an axis-aligned box."""
+    """Estimate a multidimensional integral over an axis-aligned box.
+
+Uniform samples are drawn independently across the box. The integrand values
+are multiplied by the box volume before being averaged.
+
+Args:
+    function: Vectorised integrand. It receives an array with shape
+        ``(samples, dimension)`` and must return one real value per sample.
+    lower: One-dimensional sequence or array of finite lower bounds.
+    upper: One-dimensional sequence or array of finite upper bounds. It must
+        have the same shape as ``lower`` and every upper bound must be larger.
+    samples: Number of Monte Carlo samples; defaults to 100,000.
+    seed: Optional seed used to initialise the random generator.
+    confidence: Confidence level strictly between zero and one.
+
+Returns:
+    Estimate: Integral estimate, estimated standard error, normal-approximation
+    confidence interval and sample count.
+
+Raises:
+    ValueError: If bounds are empty, non-finite, incompatible, unordered, or
+        produce an overflowing volume, or if sampling/function inputs are
+        invalid.
+"""
     samples = _validate_samples(samples)
     confidence = _validate_confidence(confidence)
 
@@ -353,14 +474,30 @@ def integrate_box(
 
 
 class SequentialMean:
-    """Sequential mean/variance accumulator using Welford's algorithm.
+    """Online mean and variance accumulator using Welford's algorithm.
 
-    This is an accumulator, not an automatic stopping estimator. The caller
-    decides when to stop collecting observations.
+Observations can be added incrementally, either individually or in
+one-dimensional batches. The accumulator maintains the observation count,
+running mean and sum of squared deviations without storing all observations.
 
-    The reported interval uses a normal approximation. For small samples,
-    a Student-t interval would generally be more appropriate.
-    """
+This class does not run a simulation or choose a stopping point. The caller
+controls data collection and decides when to stop.
+
+Args:
+    confidence: Confidence level used by :meth:`result`; must be strictly
+        between zero and one.
+
+Attributes:
+    confidence: Configured confidence level.
+    n: Total number of observations added.
+    mean: Running arithmetic mean.
+    M2: Running sum of squared deviations from the current mean.
+
+Notes:
+    The result interval uses a normal approximation. For small samples, this
+    may be less appropriate than an interval based on the Student's t
+    distribution.
+"""
 
     def __init__(self, confidence: float = 0.95):
         self.confidence = _validate_confidence(confidence)
@@ -369,7 +506,18 @@ class SequentialMean:
         self.M2 = 0.0
 
     def update(self, values: np.ndarray | float) -> None:
-        """Add a scalar or one-dimensional batch of observations."""
+        """Add a scalar observation or a one-dimensional batch of observations.
+
+The batch is incorporated using Welford's parallel update formula. Existing
+accumulator state is updated in place; observations are not retained.
+
+Args:
+    values: A finite real numeric scalar or non-empty one-dimensional array.
+
+Raises:
+    ValueError: If the input is empty, multidimensional, non-numeric,
+        complex-valued or contains non-finite observations.
+"""
         array = np.asarray(values)
 
         if np.iscomplexobj(array):
@@ -404,14 +552,29 @@ class SequentialMean:
 
     @property
     def variance(self) -> float:
-        """Return the sample variance (Bessel-corrected)."""
+        """Return the sample variance of all accumulated observations.
+
+Returns:
+    float: Bessel-corrected sample variance, calculated using ``M2 / (n - 1)``.
+
+Raises:
+    ValueError: If fewer than two observations have been accumulated.
+"""
         if self.n < 2:
             raise ValueError("At least two observations are required for variance")
         return float(self.M2 / (self.n - 1))
 
     @property
     def standard_error(self) -> float:
-        """Return the estimated standard error of the accumulated mean."""
+        """Return the estimated standard error of the accumulated mean.
+
+Returns:
+    float: Sample standard deviation divided by the square root of the
+    accumulated observation count.
+
+Raises:
+    ValueError: If fewer than two observations have been accumulated.
+"""
         if self.n < 2:
             raise ValueError(
                 "At least two observations are required for standard error"
@@ -419,7 +582,18 @@ class SequentialMean:
         return float(np.sqrt(self.variance / self.n))
 
     def result(self) -> Estimate:
-        """Return the current mean estimate and normal-approximation interval."""
+        """Create an estimate summary from the accumulated observations.
+
+The confidence interval is calculated using a normal approximation and the
+configured confidence level.
+
+Returns:
+    Estimate: Current mean, estimated standard error, confidence interval
+    and total observation count.
+
+Raises:
+    ValueError: If fewer than two observations have been accumulated.
+"""
         if self.n < 2:
             raise ValueError("At least two observations are required for an estimate")
         standard_error = self.standard_error

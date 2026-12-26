@@ -1,3 +1,4 @@
+"""Tests for gradient based algorithms."""
 
 import numpy as np
 import pytest
@@ -22,11 +23,7 @@ from montecarlo.optimisation.gradient_based import (
     numerical_hessian,
 )
 
-
-# ============================================================
 # Shared test utilities
-# ============================================================
-
 
 def quadratic(x):
     x = np.asarray(x, dtype=float)
@@ -82,11 +79,7 @@ def assert_valid_result(result):
     assert isinstance(result.history, list)
     assert all(np.isfinite(value) for value in result.history)
 
-
-# ============================================================
 # Numerical gradient
-# ============================================================
-
 
 class TestNumericalGradient:
 
@@ -200,11 +193,7 @@ class TestNumericalGradient:
                 np.array([], dtype=float),
             )
 
-
-# ============================================================
 # Numerical Hessian
-# ============================================================
-
 
 class TestNumericalHessian:
 
@@ -256,11 +245,7 @@ class TestNumericalHessian:
                 epsilon=0.0,
             )
 
-
-# ============================================================
 # Gradient Descent
-# ============================================================
-
 
 class TestGradientDescent:
 
@@ -331,11 +316,7 @@ class TestGradientDescent:
 
         np.testing.assert_array_equal(x0, original)
 
-
-# ============================================================
 # Stochastic Gradient Descent
-# ============================================================
-
 
 class TestStochasticGradientDescent:
 
@@ -431,11 +412,7 @@ class TestStochasticGradientDescent:
         assert result.iterations == 3
         assert not result.converged
 
-
-# ============================================================
 # Mini-batch Gradient Descent
-# ============================================================
-
 
 class TestMiniBatchGradientDescent:
 
@@ -541,11 +518,7 @@ class TestMiniBatchGradientDescent:
         assert result.iterations == 3
         assert not result.converged
 
-
-# ============================================================
 # Momentum
-# ============================================================
-
 
 class TestMomentum:
 
@@ -581,11 +554,7 @@ class TestMomentum:
 
         assert_valid_result(result)
 
-
-# ============================================================
 # Nesterov Accelerated Gradient
-# ============================================================
-
 
 class TestNesterovAcceleratedGradient:
 
@@ -613,11 +582,7 @@ class TestNesterovAcceleratedGradient:
         with pytest.raises(ValueError):
             optimiser.minimise(np.array([np.inf]))
 
-
-# ============================================================
 # Adagrad
-# ============================================================
-
 
 class TestAdagrad:
 
@@ -643,11 +608,7 @@ class TestAdagrad:
         with pytest.raises(ValueError):
             Adagrad(quadratic).minimise(np.array([np.nan]))
 
-
-# ============================================================
 # RMSProp
-# ============================================================
-
 
 class TestRMSProp:
 
@@ -683,11 +644,7 @@ class TestRMSProp:
 
         assert_valid_result(result)
 
-
-# ============================================================
 # Adam
-# ============================================================
-
 
 class TestAdam:
 
@@ -738,11 +695,7 @@ class TestAdam:
         assert result.converged
         assert result.iterations == 0
 
-
-# ============================================================
 # AdamW
-# ============================================================
-
 
 class TestAdamW:
 
@@ -795,11 +748,7 @@ class TestAdamW:
 
         assert_valid_result(result)
 
-
-# ============================================================
 # BFGS
-# ============================================================
-
 
 class TestBFGS:
 
@@ -856,11 +805,7 @@ class TestBFGS:
         with pytest.raises(ValueError):
             BFGS(quadratic, line_search="yes")
 
-
-# ============================================================
 # L-BFGS
-# ============================================================
-
 
 class TestLBFGS:
 
@@ -913,11 +858,7 @@ class TestLBFGS:
         with pytest.raises(ValueError):
             LBFGS(quadratic, memory=memory)
 
-
-# ============================================================
 # Conjugate Gradient
-# ============================================================
-
 
 class TestConjugateGradient:
 
@@ -956,11 +897,7 @@ class TestConjugateGradient:
 
         assert_valid_result(result)
 
-
-# ============================================================
 # Newton's Method
-# ============================================================
-
 
 class TestNewtonMethod:
 
@@ -1008,11 +945,7 @@ class TestNewtonMethod:
         with pytest.raises(ValueError):
             NewtonMethod(quadratic, regularisation=-1.0)
 
-
-# ============================================================
 # Coordinate Descent
-# ============================================================
-
 
 class TestCoordinateDescent:
 
@@ -1056,11 +989,7 @@ class TestCoordinateDescent:
         with pytest.raises(ValueError):
             self.make_optimiser().minimise(np.array([np.nan]))
 
-
-# ============================================================
 # Cross-algorithm consistency
-# ============================================================
-
 
 class TestGradientOptimiserConsistency:
 

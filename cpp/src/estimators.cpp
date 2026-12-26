@@ -1,3 +1,10 @@
+/**
+ * @file estimators.cpp
+ * @brief Monte Carlo estimators for means, probabilities, constants, and definite integrals.
+ *
+ * Implementation details for the declarations in the corresponding public header.
+ */
+
 #include "montecarlo/estimators.hpp"
 
 #include <algorithm>

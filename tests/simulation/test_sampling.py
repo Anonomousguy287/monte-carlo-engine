@@ -1,5 +1,4 @@
-
-"""Comprehensive tests for Monte Carlo sampling algorithms."""
+"""Tests for Monte Carlo sampling algorithms."""
 
 import numpy as np
 import pytest
@@ -18,14 +17,11 @@ from montecarlo.simulation.sampling import (
     uniform,
 )
 
-
-
 # Helpers
 
 @pytest.fixture
 def rng():
     return np.random.default_rng(12345)
-
 
 # RNG handling
 
@@ -39,7 +35,6 @@ def test_get_rng_creates_generator_when_none():
     result = _get_rng(None)
 
     assert isinstance(result, np.random.Generator)
-
 
 # Sample size validation
 
@@ -70,7 +65,6 @@ def test_get_total_samples(size, expected):
 def test_get_total_samples_rejects_negative_dimensions(size):
     with pytest.raises(ValueError):
         _get_total_samples(size)
-
 
 # Box-Muller sampling
 
@@ -153,7 +147,6 @@ def test_box_muller_does_not_modify_rng_object():
 
     assert isinstance(values, np.ndarray)
 
-
 # Normal sampler
 
 def test_normal_has_expected_shape():
@@ -187,7 +180,6 @@ def test_normal_and_box_muller_are_equivalent():
     second = box_muller(100, np.random.default_rng(123))
 
     np.testing.assert_array_equal(first, second)
-
 
 # Uniform sampling
 
@@ -278,7 +270,6 @@ def test_uniform_reproducibility():
 def test_uniform_rejects_invalid_bounds(low, high):
     with pytest.raises(ValueError):
         uniform(low=low, high=high, size=100)
-
 
 # Exponential sampling
 
@@ -371,7 +362,6 @@ def test_exponential_rejects_invalid_scale(scale):
     with pytest.raises(ValueError):
         exponential(scale=scale, size=100)
 
-
 # Inverse transform sampling
 
 def test_inverse_transform_identity():
@@ -459,7 +449,6 @@ def test_inverse_transform_rejects_infinity():
     with pytest.raises(ValueError):
         inverse_transform(u, lambda x: x)
 
-
 # Statistical regression tests
 
 def test_box_muller_and_numpy_normal_have_similar_distribution():
@@ -529,8 +518,6 @@ def test_inverse_transform_rejects_complex_outputs():
             np.array([0.5]),
             lambda x: x.astype(complex) + 1j,
         )
-
-
 
 # Rejection sampling
 
@@ -650,7 +637,6 @@ def test_rejection_sampling_stops_after_max_iterations():
             rng=np.random.default_rng(42),
         )
 
-
 # Metropolis-Hastings sampling
 
 def test_metropolis_hastings_standard_normal():
@@ -765,7 +751,6 @@ def test_metropolis_hastings_rejects_invalid_thinning():
             thin=0,
         )
 
-
 # Gibbs sampling
 
 def test_gibbs_sampling_independent_standard_normals():
@@ -868,7 +853,6 @@ def test_gibbs_sampling_rejects_non_callable_conditionals():
             initial_state=np.zeros(2),
             n_samples=10,
         )
-
 
 # Multivariate normal sampling
 
@@ -986,7 +970,6 @@ def test_multivariate_normal_rejects_empty_mean():
             covariance=np.empty((0, 0)),
             size=10,
         )
-
 
 # Additional sample validation
 

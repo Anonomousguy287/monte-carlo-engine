@@ -34,3 +34,9 @@ Thumbs.db
 
 # Windows metadata files
 *:Zone.Identifier
+
+# MKDocs documentation output
+site/
+
+# Generated Doxygen documentation
+/doxygen/

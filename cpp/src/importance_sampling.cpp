@@ -1,3 +1,9 @@
+/**
+ * @file importance_sampling.cpp
+ * @brief Weighted estimation utilities for importance-sampling observations.
+ *
+ * Implementation details for the declarations in the corresponding public header.
+ */
 
 #include "montecarlo/importance_sampling.hpp"
 

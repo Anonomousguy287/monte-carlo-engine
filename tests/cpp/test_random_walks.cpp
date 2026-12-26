@@ -1,4 +1,3 @@
-
 #include "montecarlo/random_walks.hpp"
 
 #include <gtest/gtest.h>

@@ -1,6 +1,3 @@
-
-"""Random walks, Brownian motion, diffusion and stochastic processes."""
-
 from collections.abc import Callable
 
 import numpy as np
@@ -37,7 +34,24 @@ def time_grid(
     steps: int,
     time_horizon: float = 1.0,
 ) -> np.ndarray:
-    """Generate a uniformly spaced time grid."""
+    """Create a uniformly spaced time grid from zero to a final time.
+
+The returned grid contains ``steps + 1`` points, including both endpoints.
+When ``steps`` is zero, the grid contains only the initial time.
+
+Args:
+    steps: Number of time intervals. Must be a non-negative integer.
+    time_horizon: Final time, measured from zero. Must be finite and
+        strictly positive.
+
+Returns:
+    numpy.ndarray: One-dimensional array of ``steps + 1`` equally spaced
+    time points.
+
+Raises:
+    ValueError: If ``steps`` is negative or ``time_horizon`` is not
+        strictly positive or finite.
+    TypeError: If ``steps`` is not an integer or is a boolean."""
     _validate_integer(steps, "steps", minimum=0)
     time_horizon = _validate_finite(time_horizon, "time_horizon")
 
@@ -56,7 +70,42 @@ def discrete_random_walk(
     initial_position: float = 0.0,
     backend: str = "auto",
 ) -> np.ndarray:
-    """Generate a one-dimensional discrete random walk."""
+    """Simulate a one-dimensional discrete random walk.
+
+At each step, the position changes by ``up_step`` with probability
+``prob_up`` and by ``down_step`` otherwise. The initial position is
+included as the first element of the returned path.
+
+The native backend is available only for symmetric steps where
+``up_step`` is positive and ``down_step == -up_step``. Other step
+configurations use the Python implementation. Backend selection is
+controlled by ``backend``.
+
+Args:
+    steps: Number of random-walk steps. Must be a non-negative integer.
+    prob_up: Probability of taking an upward step, in the interval [0, 1].
+    up_step: Position increment for an upward move.
+    down_step: Position increment for a downward move.
+    rng: Optional NumPy random-number generator. If omitted, a new
+        generator is created.
+    initial_position: Starting position of the walk.
+    backend: Backend selection: ``"auto"``, ``"python"`` or ``"cpp"``.
+
+Returns:
+    numpy.ndarray: One-dimensional path containing the initial position
+    followed by one position per step; its length is ``steps + 1``.
+
+Raises:
+    ValueError: If ``steps`` is negative, ``prob_up`` is outside [0, 1],
+        or a numeric parameter is non-finite.
+    TypeError: If ``steps`` is not an integer or ``rng`` is not a
+        ``numpy.random.Generator``.
+    ValueError: If the requested backend is invalid or unavailable.
+    FloatingPointError: If the computed path contains non-finite values.
+
+Notes:
+    Python and C++ backends use different random-number streams and are
+    not expected to produce identical paths for the same seed."""
     _backend.validate_backend(backend)
     _validate_integer(steps, "steps", minimum=0)
 
@@ -113,7 +162,36 @@ def brownian_motion(
     initial_position: float = 0.0,
     backend: str = "auto",
 ) -> np.ndarray:
-    """Generate a standard Brownian motion path."""
+    """Simulate a standard one-dimensional Brownian motion path.
+
+Each increment is independently sampled from a normal distribution with
+mean zero and variance ``dt``. The initial position is included in the
+path. The simulated time horizon is ``steps * dt``.
+
+Args:
+    steps: Number of time increments. Must be a non-negative integer.
+    dt: Positive time increment between consecutive observations.
+    rng: Optional NumPy random-number generator. If omitted, a new
+        generator is created.
+    initial_position: Starting value of the Brownian path.
+    backend: Backend selection: ``"auto"``, ``"python"`` or ``"cpp"``.
+
+Returns:
+    numpy.ndarray: One-dimensional path of length ``steps + 1``,
+    beginning at ``initial_position``.
+
+Raises:
+    ValueError: If ``steps`` is negative, ``dt`` is not strictly positive,
+        or a numeric parameter is non-finite.
+    TypeError: If ``steps`` is not an integer or ``rng`` is not a
+        ``numpy.random.Generator``.
+    ValueError: If the requested backend is invalid or unavailable.
+    FloatingPointError: If the computed path contains non-finite values.
+
+Notes:
+    When ``steps`` is zero, the result contains only the initial position.
+    Python and C++ backends are not expected to generate identical paths
+    from the same seed."""
     _backend.validate_backend(backend)
     _validate_integer(steps, "steps", minimum=0)
     dt = _validate_finite(dt, "dt")
@@ -162,7 +240,42 @@ def geometric_brownian_motion(
     rng: np.random.Generator | None = None,
     backend: str = "auto",
 ) -> np.ndarray:
-    """Generate a Geometric Brownian Motion path."""
+    """Simulate a one-dimensional geometric Brownian motion path.
+
+The process uses the log-Euler discretisation of
+
+``dS = mu * S * dt + sigma * S * dW``.
+
+The initial value is included in the returned path. The time interval
+[0, ``time_horizon``] is divided into ``steps`` equal increments.
+
+Args:
+    s0: Initial process value. Must be strictly positive.
+    mu: Constant drift parameter.
+    sigma: Volatility parameter. Must be non-negative.
+    steps: Number of time increments. Must be a non-negative integer.
+    time_horizon: Positive total simulation time.
+    rng: Optional NumPy random-number generator. If omitted, a new
+        generator is created.
+    backend: Backend selection: ``"auto"``, ``"python"`` or ``"cpp"``.
+
+Returns:
+    numpy.ndarray: One-dimensional path of length ``steps + 1``,
+    beginning at ``s0``.
+
+Raises:
+    ValueError: If ``s0`` or ``time_horizon`` is not strictly positive,
+        ``sigma`` is negative, ``steps`` is negative, or a numeric
+        parameter is non-finite.
+    TypeError: If ``steps`` is not an integer or ``rng`` is not a
+        ``numpy.random.Generator``.
+    ValueError: If the requested backend is invalid or unavailable.
+    FloatingPointError: If the computed path contains non-finite values.
+
+Notes:
+    When ``steps`` is zero, the result contains only ``s0``. Python and
+    C++ backends may produce different paths because their random-number
+    streams are different."""
     _backend.validate_backend(backend)
     _validate_integer(steps, "steps", minimum=0)
 
@@ -224,15 +337,44 @@ def euler_maruyama(
     time_horizon: float = 1.0,
     rng: np.random.Generator | None = None,
 ) -> np.ndarray:
-    """Solve a one-dimensional SDE using Euler-Maruyama.
+    """Numerically integrate a one-dimensional stochastic differential equation.
 
-    The simulated process follows:
+The simulated process follows the Itô SDE
 
-        dX = drift(X, t) dt + diffusion(X, t) dW
+``dX = drift(X, t) dt + diffusion(X, t) dW``.
 
-    Both drift and diffusion functions must accept (x, t) and
-    return finite real scalar values.
-    """
+The Euler-Maruyama update uses one normally distributed Brownian
+increment per time step. Both callbacks receive the current state and
+time as ``(x, t)`` and must return finite real scalar values.
+
+Args:
+    drift: Callable returning the drift coefficient at the current
+        state and time.
+    diffusion: Callable returning the diffusion coefficient at the
+        current state and time.
+    initial_value: Process value at time zero.
+    steps: Number of time increments. Must be a non-negative integer.
+    time_horizon: Positive total integration time.
+    rng: Optional NumPy random-number generator. If omitted, a new
+        generator is created.
+
+Returns:
+    numpy.ndarray: One-dimensional path of length ``steps + 1``,
+    including the initial value and each subsequent Euler-Maruyama state.
+
+Raises:
+    TypeError: If either callback is not callable, ``steps`` is not an
+        integer, or ``rng`` is not a NumPy generator.
+    ValueError: If ``steps`` is negative, the time horizon is not
+        strictly positive, or a scalar parameter or callback result is
+        not a finite real scalar.
+    FloatingPointError: If an integration step produces a non-finite
+        state.
+
+Notes:
+    This is a time-discretised approximation to the SDE, not an exact
+    continuous-time solution. Its accuracy depends on the step size and
+    regularity of the drift and diffusion functions."""
     _validate_integer(steps, "steps", minimum=0)
 
     initial_value = _validate_finite(initial_value, "initial_value")
@@ -292,10 +434,33 @@ def diffusion_process(
     time_horizon: float = 1.0,
     rng: np.random.Generator | None = None,
 ) -> np.ndarray:
-    """Simulate a one-dimensional diffusion process.
+    """Simulate a one-dimensional diffusion process using Euler-Maruyama.
 
-    This uses Euler-Maruyama to simulate the SDE.
-    """
+This is a convenience wrapper around :func:`euler_maruyama` and uses
+the same discretisation, callback conventions and validation.
+
+Args:
+    initial_value: Process value at time zero.
+    drift: Callable returning the drift coefficient as a function of
+        the current state and time, with signature ``(x, t)``.
+    diffusion: Callable returning the diffusion coefficient as a
+        function of the current state and time, with signature ``(x, t)``.
+    steps: Number of time increments. Must be a non-negative integer.
+    time_horizon: Positive total simulation time.
+    rng: Optional NumPy random-number generator. If omitted, a new
+        generator is created.
+
+Returns:
+    numpy.ndarray: One-dimensional simulated path of length
+    ``steps + 1``, including the initial value.
+
+Raises:
+    TypeError: If either callback is not callable, ``steps`` is not an
+        integer, or ``rng`` is not a NumPy generator.
+    ValueError: If the initial value or time horizon is invalid, or a
+        callback returns a non-finite or non-real scalar.
+    FloatingPointError: If an integration step produces a non-finite
+        state."""
     return euler_maruyama(
         drift=drift,
         diffusion=diffusion,
@@ -314,12 +479,43 @@ def particle_transport(
     time_horizon: float = 1.0,
     rng: np.random.Generator | None = None,
 ) -> np.ndarray:
-    """Simulate one-dimensional stochastic particle transport.
+    """Simulate one-dimensional transport of multiple stochastic particles.
 
-    Particles move according to constant drift and Brownian diffusion.
+Each particle experiences a constant drift and independent Brownian
+increments with the supplied diffusion coefficient. The same time grid
+is used for every particle.
 
-    Returns an array with shape (steps + 1, number_of_particles).
-    """
+Args:
+    initial_positions: Non-empty one-dimensional array of finite,
+        real-valued starting positions.
+    drift: Constant drift coefficient.
+    diffusion: Non-negative coefficient multiplying the Brownian
+        increments.
+    steps: Number of time increments. Must be a non-negative integer.
+    time_horizon: Positive total simulation time.
+    rng: Optional NumPy random-number generator. If omitted, a new
+        generator is created.
+
+Returns:
+    numpy.ndarray: Array with shape ``(steps + 1, n_particles)``.
+    Row zero contains the initial positions; each subsequent row
+    contains the particle positions after one time step.
+
+Raises:
+    TypeError: If ``steps`` is not an integer, ``rng`` is not a NumPy
+        generator, or the initial positions cannot be converted to
+        numeric values.
+    ValueError: If the initial positions are not a non-empty
+        one-dimensional finite real array, ``steps`` is negative,
+        ``diffusion`` is negative, or the time horizon or another scalar
+        parameter is invalid.
+    FloatingPointError: If the simulated positions contain non-finite
+        values.
+
+Notes:
+    Particle increments are generated independently across particles
+    and time steps. When ``steps`` is zero, the result contains one row
+    holding the initial positions."""
     _validate_integer(steps, "steps", minimum=0)
 
     drift = _validate_finite(drift, "drift")

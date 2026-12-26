@@ -1,11 +1,5 @@
+"""Central selection and dispatch for the Python and pybind11 backends."""
 
-"""Central selection and dispatch for the Python and pybind11 backends.
-
-Public simulation functions should call :func:`dispatch` after validating
-arguments. A C++ adapter is supplied only when its argument and return
-semantics match the public Python API; otherwise ``auto`` safely falls back
-to Python and an explicit ``cpp`` request reports that no adapter exists.
-"""
 from __future__ import annotations
 
 from collections.abc import Callable

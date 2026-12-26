@@ -439,4 +439,4 @@ TEST(ParallelRngTests, ResultsDoNotDependOnWorkerScheduling) {
     EXPECT_EQ(first, second);
 }
 
-} // namespace
+}

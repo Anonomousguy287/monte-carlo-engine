@@ -1,3 +1,5 @@
+"""Tests for variance-reduction tests"""
+
 import numpy as np
 import pytest
 

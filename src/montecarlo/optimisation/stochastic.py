@@ -1,5 +1,15 @@
+"""Stochastic optimisation algorithms and utilities.
 
-"""Stochastic optimisation methods for noisy objectives and uncertain systems."""
+This module provides optimisation methods for objectives evaluated through
+simulation or other random processes. It includes stochastic gradient
+approximations, sample-average methods, candidate comparison tools,
+response-surface modelling, variance reduction, risk-sensitive optimisation,
+and Bayesian optimisation for seeded simulation objectives.
+
+A :data:`StochasticObjective` accepts a candidate vector and a NumPy random
+number generator, and returns one real objective value. Reusing scenario
+seeds enables reproducible and paired comparisons across candidates.
+"""
 
 from __future__ import annotations
 
@@ -19,10 +29,7 @@ from .derivative_free import BayesianOptimisation
 StochasticObjective = Callable[[Array, np.random.Generator], float]
 GradientFunction = Callable[[Array], Array]
 
-
-# ---------------------------------------------------------------------------
 # Validation and objective evaluation
-# ---------------------------------------------------------------------------
 
 def _validate_samples(samples: int) -> int:
     """Validate and return a positive integer sample count."""
@@ -282,13 +289,32 @@ def _validate_config(config: OptimisationConfig | None) -> OptimisationConfig:
 def _rng_from_config(config: OptimisationConfig) -> np.random.Generator:
     return np.random.default_rng(config.seed)
 
-
-# ---------------------------------------------------------------------------
 # Stochastic approximation and gradient methods
-# ---------------------------------------------------------------------------
 
 class StochasticApproximation(Optimiser):
-    """Stochastic approximation using finite differences and diminishing steps."""
+    """Minimise a noisy objective using finite-difference stochastic approximation.
+
+    The gradient estimate uses common random numbers for paired positive and
+    negative perturbations. The learning rate diminishes with the iteration
+    number according to ``learning_rate / iteration**decay``.
+
+    Parameters
+    ----------
+    objective:
+        Callable accepting a candidate vector and a NumPy random generator,
+        and returning one real objective value.
+    config:
+        Optimisation settings. A default configuration is created when omitted.
+    samples_per_iteration:
+        Number of paired simulation scenarios used for each gradient estimate
+        and objective estimate.
+    decay:
+        Learning-rate decay exponent. Must be greater than 0.5 and at most 1.
+
+    Raises
+    ------
+    ValueError
+        If the objective, configuration, sample count, or decay is invalid."""
 
     def __init__(
         self,
@@ -297,6 +323,24 @@ class StochasticApproximation(Optimiser):
         samples_per_iteration: int = 20,
         decay: float = 0.6,
     ) -> None:
+        """Initialise stochastic approximation.
+
+        Parameters
+        ----------
+        objective:
+            Stochastic objective callable with signature ``objective(x, rng)``.
+        config:
+            Optimisation settings, or ``None`` to use defaults.
+        samples_per_iteration:
+            Number of simulation samples used in each estimate.
+        decay:
+            Exponent controlling the diminishing learning rate.
+
+        Raises
+        ------
+        ValueError
+            If an argument fails validation."""
+
         self.config = _validate_config(config)
         self.objective = objective
         self.samples_per_iteration = _validate_samples(samples_per_iteration)
@@ -307,6 +351,26 @@ class StochasticApproximation(Optimiser):
             raise ValueError("objective must be callable.")
 
     def minimise(self, x0: Array) -> OptimisationResult:
+        """Minimise the expected objective from an initial candidate.
+
+        Parameters
+        ----------
+        x0:
+            Initial one-dimensional candidate vector.
+
+        Returns
+        -------
+        OptimisationResult
+            Best final candidate, its estimated objective value, iteration history,
+            convergence status, and algorithm metadata.
+
+        Raises
+        ------
+        ValueError
+            If ``x0`` is not a finite, non-empty real vector.
+        FloatingPointError
+            If an objective evaluation or numerical gradient is invalid."""
+
         x = _validate_point(x0)
         rng = _rng_from_config(self.config)
         history: list[float] = []
@@ -346,7 +410,33 @@ class StochasticApproximation(Optimiser):
 
 
 class SPSA(Optimiser):
-    """Simultaneous Perturbation Stochastic Approximation."""
+    """Minimise a noisy objective using simultaneous perturbation.
+
+    SPSA estimates all gradient components from two objective evaluations per
+    iteration, regardless of the number of decision variables. The two
+    evaluations use the same scenario seed to reduce comparison noise.
+
+    Parameters
+    ----------
+    objective:
+        Callable accepting a candidate vector and a NumPy random generator.
+    config:
+        Optimisation settings, or ``None`` to use defaults.
+    a:
+        Positive gain coefficient for the parameter update.
+    c:
+        Positive perturbation scale coefficient.
+    alpha:
+        Positive exponent controlling the gain sequence.
+    gamma:
+        Positive exponent controlling the perturbation sequence.
+    stability_constant:
+        Non-negative offset in the gain sequence.
+
+    Raises
+    ------
+    ValueError
+        If the objective or any parameter is invalid."""
 
     def __init__(
         self,
@@ -358,6 +448,30 @@ class SPSA(Optimiser):
         gamma: float = 0.101,
         stability_constant: float = 10.0,
     ) -> None:
+        """Initialise the SPSA gain and perturbation schedules.
+
+        Parameters
+        ----------
+        objective:
+            Stochastic objective callable with signature ``objective(x, rng)``.
+        config:
+            Optimisation settings, or ``None`` to use defaults.
+        a:
+            Positive update gain coefficient.
+        c:
+            Positive perturbation scale coefficient.
+        alpha:
+            Positive gain-sequence exponent.
+        gamma:
+            Positive perturbation-sequence exponent.
+        stability_constant:
+            Non-negative stabilising offset in the gain sequence.
+
+        Raises
+        ------
+        ValueError
+            If an argument fails validation."""
+
         self.config = _validate_config(config)
         self.objective = objective
         self.a = _validate_positive_finite(a, "a")
@@ -371,6 +485,26 @@ class SPSA(Optimiser):
             raise ValueError("objective must be callable.")
 
     def minimise(self, x0: Array) -> OptimisationResult:
+        """Minimise the expected objective from an initial candidate.
+
+        Parameters
+        ----------
+        x0:
+            Initial one-dimensional candidate vector.
+
+        Returns
+        -------
+        OptimisationResult
+            Best final candidate, its estimated objective value, iteration history,
+            convergence status, and algorithm metadata.
+
+        Raises
+        ------
+        ValueError
+            If ``x0`` is not a finite, non-empty real vector.
+        FloatingPointError
+            If an objective evaluation or numerical gradient is invalid."""
+
         x = _validate_point(x0)
         rng = _rng_from_config(self.config)
         history: list[float] = []
@@ -420,7 +554,26 @@ class SPSA(Optimiser):
 
 
 class NoisyStochasticGradientDescent(Optimiser):
-    """Gradient descent for objectives evaluated with simulation noise."""
+    """Minimise a simulation objective using noisy finite-difference gradients.
+
+    Each gradient estimate averages paired-scenario finite differences, then
+    applies the configured fixed learning rate.
+
+    Parameters
+    ----------
+    objective:
+        Callable accepting a candidate vector and a NumPy random generator.
+    config:
+        Optimisation settings, or ``None`` to use defaults.
+    samples_per_gradient:
+        Number of paired scenarios used for each gradient estimate.
+    gradient_step:
+        Positive finite-difference step size.
+
+    Raises
+    ------
+    ValueError
+        If the objective, configuration, sample count, or step is invalid."""
 
     def __init__(
         self,
@@ -429,6 +582,24 @@ class NoisyStochasticGradientDescent(Optimiser):
         samples_per_gradient: int = 20,
         gradient_step: float = 1e-5,
     ) -> None:
+        """Initialise noisy stochastic gradient descent.
+
+        Parameters
+        ----------
+        objective:
+            Stochastic objective callable with signature ``objective(x, rng)``.
+        config:
+            Optimisation settings, or ``None`` to use defaults.
+        samples_per_gradient:
+            Number of paired scenarios used for each gradient estimate.
+        gradient_step:
+            Positive finite-difference step size.
+
+        Raises
+        ------
+        ValueError
+            If an argument fails validation."""
+
         self.config = _validate_config(config)
         self.objective = objective
         self.samples_per_gradient = _validate_samples(samples_per_gradient)
@@ -439,6 +610,26 @@ class NoisyStochasticGradientDescent(Optimiser):
             raise ValueError("objective must be callable.")
 
     def minimise(self, x0: Array) -> OptimisationResult:
+        """Minimise the expected objective from an initial candidate.
+
+        Parameters
+        ----------
+        x0:
+            Initial one-dimensional candidate vector.
+
+        Returns
+        -------
+        OptimisationResult
+            Best final candidate, its estimated objective value, iteration history,
+            convergence status, and algorithm metadata.
+
+        Raises
+        ------
+        ValueError
+            If ``x0`` is not a finite, non-empty real vector.
+        FloatingPointError
+            If an objective evaluation or numerical gradient is invalid."""
+
         x = _validate_point(x0)
         rng = _rng_from_config(self.config)
         history: list[float] = []
@@ -478,13 +669,30 @@ class NoisyStochasticGradientDescent(Optimiser):
             },
         )
 
-
-# ---------------------------------------------------------------------------
 # Sample Average Approximation
-# ---------------------------------------------------------------------------
 
 class SampleAverageApproximation(Optimiser):
-    """Optimise a fixed sample-average approximation of a stochastic objective."""
+    """Optimise a fixed sample-average approximation of an expected objective.
+
+    A reproducible set of scenario seeds is generated at the start and reused
+    for every objective and finite-difference evaluation. This makes the
+    sample-average objective deterministic during the optimisation run.
+
+    Parameters
+    ----------
+    objective:
+        Callable accepting a candidate vector and a NumPy random generator.
+    config:
+        Optimisation settings, or ``None`` to use defaults.
+    sample_count:
+        Number of fixed scenarios in the sample-average objective.
+    finite_difference_step:
+        Positive finite-difference step size.
+
+    Raises
+    ------
+    ValueError
+        If the objective, configuration, sample count, or step is invalid."""
 
     def __init__(
         self,
@@ -493,6 +701,24 @@ class SampleAverageApproximation(Optimiser):
         sample_count: int = 100,
         finite_difference_step: float = 1e-5,
     ) -> None:
+        """Initialise the fixed sample-average optimisation problem.
+
+        Parameters
+        ----------
+        objective:
+            Stochastic objective callable with signature ``objective(x, rng)``.
+        config:
+            Optimisation settings, or ``None`` to use defaults.
+        sample_count:
+            Number of scenarios held fixed throughout optimisation.
+        finite_difference_step:
+            Positive finite-difference step size.
+
+        Raises
+        ------
+        ValueError
+            If an argument fails validation."""
+
         self.config = _validate_config(config)
         self.objective = objective
         self.sample_count = _validate_samples(sample_count)
@@ -503,6 +729,26 @@ class SampleAverageApproximation(Optimiser):
             raise ValueError("objective must be callable.")
 
     def minimise(self, x0: Array) -> OptimisationResult:
+        """Minimise the expected objective from an initial candidate.
+
+        Parameters
+        ----------
+        x0:
+            Initial one-dimensional candidate vector.
+
+        Returns
+        -------
+        OptimisationResult
+            Best final candidate, its estimated objective value, iteration history,
+            convergence status, and algorithm metadata.
+
+        Raises
+        ------
+        ValueError
+            If ``x0`` is not a finite, non-empty real vector.
+        FloatingPointError
+            If an objective evaluation or numerical gradient is invalid."""
+
         x = _validate_point(x0)
         rng = _rng_from_config(self.config)
         seeds = rng.integers(
@@ -539,10 +785,7 @@ class SampleAverageApproximation(Optimiser):
             },
         )
 
-
-# ---------------------------------------------------------------------------
 # Ranking, selection and response surfaces
-# ---------------------------------------------------------------------------
 
 def ranking_and_selection(
     candidates: Sequence[Array],
@@ -550,7 +793,36 @@ def ranking_and_selection(
     samples_per_candidate: int = 100,
     seed: int | None = None,
 ) -> dict:
-    """Rank candidates by estimated mean performance using common scenarios."""
+    """Estimate and rank candidate solutions under shared scenarios.
+
+    Every candidate is evaluated using the same generated scenario seeds.
+    Candidates are ranked by their estimated mean objective value, with lower
+    values treated as better.
+
+    Parameters
+    ----------
+    candidates:
+        Non-empty sequence of finite, one-dimensional candidate vectors. All
+        candidates must have the same dimension.
+    objective:
+        Stochastic objective callable with signature ``objective(x, rng)``.
+    samples_per_candidate:
+        Number of shared scenarios evaluated for each candidate.
+    seed:
+        Optional seed used to generate the common scenario seeds.
+
+    Returns
+    -------
+    dict
+        Mapping containing the best candidate index and vector, its estimated
+        mean, per-candidate means, standard deviations and standard errors,
+        raw sample arrays, and the scenario seeds.
+
+    Raises
+    ------
+    ValueError
+        If candidates are empty or dimensionally inconsistent, the objective
+        is not callable, or the sample count is invalid."""
     count = _validate_samples(samples_per_candidate)
     if not callable(objective):
         raise ValueError("objective must be callable.")
@@ -591,9 +863,21 @@ def ranking_and_selection(
 
 
 class ResponseSurfaceMethodology:
-    """Fit and evaluate a second-order polynomial response surface."""
+    """Fit and evaluate a quadratic polynomial response surface.
+
+    The fitted model includes an intercept, linear terms, squared terms, and
+    pairwise interaction terms. Least squares is used to estimate its
+    coefficients.
+
+    The fitted rank and design-matrix condition number are exposed as
+    attributes to help assess the quality of the fit."""
 
     def __init__(self) -> None:
+        """Create an unfitted response-surface model.
+
+        The fitted coefficients, input dimension, design-matrix rank, and
+        condition number are initially ``None``."""
+
         self.coefficients: Array | None = None
         self.dimension: int | None = None
         self.rank: int | None = None
@@ -612,6 +896,28 @@ class ResponseSurfaceMethodology:
         return np.column_stack(columns)
 
     def fit(self, X: Array, y: Array) -> "ResponseSurfaceMethodology":
+        """Fit the quadratic response surface to training data.
+
+        Parameters
+        ----------
+        X:
+            Two-dimensional array of input observations, with one observation per
+            row and one variable per column.
+        y:
+            One-dimensional array of observed objective values, with one value per
+            row of ``X``.
+
+        Returns
+        -------
+        ResponseSurfaceMethodology
+            This fitted instance, allowing method chaining.
+
+        Raises
+        ------
+        ValueError
+            If the arrays are non-numeric, non-finite, empty, or have incompatible
+            dimensions."""
+
         try:
             raw_x = np.asarray(X)
             raw_y = np.asarray(y)
@@ -644,6 +950,29 @@ class ResponseSurfaceMethodology:
         return self
 
     def predict(self, X: Array) -> Array:
+        """Predict response values for new input points.
+
+        Parameters
+        ----------
+        X:
+            One- or two-dimensional array of prediction points. A one-dimensional
+            input is treated as a single observation.
+
+        Returns
+        -------
+        numpy.ndarray
+            One-dimensional array of predicted values, including for a single
+            input point.
+
+        Raises
+        ------
+        RuntimeError
+            If the response surface has not been fitted.
+        ValueError
+            If the inputs are non-numeric, non-finite, or have the wrong dimension.
+        FloatingPointError
+            If prediction produces non-finite values."""
+
         if self.coefficients is None or self.dimension is None:
             raise RuntimeError("The response surface must be fitted first.")
 
@@ -667,12 +996,36 @@ class ResponseSurfaceMethodology:
             raise FloatingPointError("Response surface produced non-finite predictions.")
         return predictions
 
-# ---------------------------------------------------------------------------
 # Evolutionary optimisation with noisy fitness
-# ---------------------------------------------------------------------------
 
 class NoisyEvolutionaryOptimisation(Optimiser):
-    """A simple elitist evolutionary optimiser for noisy objective functions."""
+    """Minimise a noisy objective with a simple elitist evolutionary search.
+
+    The initial population is generated around ``x0``, which is also retained
+    as a candidate. Each generation evaluates all candidates on shared
+    scenarios, preserves an elite subset, and creates the remaining candidates
+    by Gaussian mutation. Search stops after 15 consecutive generations
+    without improvement or when the iteration limit is reached.
+
+    Parameters
+    ----------
+    objective:
+        Callable accepting a candidate vector and a NumPy random generator.
+    config:
+        Optimisation settings, or ``None`` to use defaults.
+    population_size:
+        Number of candidates in each generation; must be at least two.
+    elite_fraction:
+        Fraction of the population retained as elites; must be in (0, 1).
+    mutation_scale:
+        Positive scale applied to Gaussian offspring mutations.
+    samples_per_candidate:
+        Number of common scenarios used to score each candidate per generation.
+
+    Raises
+    ------
+    ValueError
+        If the objective or any configuration parameter is invalid."""
 
     def __init__(
         self,
@@ -683,6 +1036,28 @@ class NoisyEvolutionaryOptimisation(Optimiser):
         mutation_scale: float = 0.1,
         samples_per_candidate: int = 10,
     ) -> None:
+        """Initialise the noisy evolutionary population settings.
+
+        Parameters
+        ----------
+        objective:
+            Stochastic objective callable with signature ``objective(x, rng)``.
+        config:
+            Optimisation settings, or ``None`` to use defaults.
+        population_size:
+            Number of candidates per generation; must be at least two.
+        elite_fraction:
+            Fraction of candidates retained as elites, strictly between zero and one.
+        mutation_scale:
+            Positive scale of Gaussian mutations.
+        samples_per_candidate:
+            Number of shared scenarios used to score each candidate.
+
+        Raises
+        ------
+        ValueError
+            If an argument fails validation."""
+
         self.config = _validate_config(config)
 
         if not callable(objective):
@@ -708,6 +1083,26 @@ class NoisyEvolutionaryOptimisation(Optimiser):
         )
 
     def minimise(self, x0: Array) -> OptimisationResult:
+        """Minimise the expected objective from an initial candidate.
+
+        Parameters
+        ----------
+        x0:
+            Initial one-dimensional candidate vector.
+
+        Returns
+        -------
+        OptimisationResult
+            Best final candidate, its estimated objective value, iteration history,
+            convergence status, and algorithm metadata.
+
+        Raises
+        ------
+        ValueError
+            If ``x0`` is not a finite, non-empty real vector.
+        FloatingPointError
+            If an objective evaluation or numerical gradient is invalid."""
+
         centre = _validate_point(x0)
         rng = _rng_from_config(self.config)
 
@@ -818,10 +1213,7 @@ class NoisyEvolutionaryOptimisation(Optimiser):
             },
         )
 
-
-# ---------------------------------------------------------------------------
 # Common random numbers and variance reduction
-# ---------------------------------------------------------------------------
 
 def compare_with_common_random_numbers(
     objective: StochasticObjective,
@@ -830,7 +1222,36 @@ def compare_with_common_random_numbers(
     samples: int = 100,
     seed: int | None = None,
 ) -> dict:
-    """Compare two candidates using paired random scenarios."""
+    """Compare two candidates using paired simulation scenarios.
+
+    The same scenario seeds are used to evaluate both candidates. The returned
+    statistics are calculated from paired differences, which can have lower
+    variance than comparing two independently sampled estimates.
+
+    Parameters
+    ----------
+    objective:
+        Stochastic objective callable with signature ``objective(x, rng)``.
+    candidate_a:
+        First finite, one-dimensional candidate vector.
+    candidate_b:
+        Second candidate vector, with the same shape as ``candidate_a``.
+    samples:
+        Number of paired scenarios.
+    seed:
+        Optional seed used to generate the scenario seeds.
+
+    Returns
+    -------
+    dict
+        Mapping containing both estimated means, the mean paired difference,
+        its sample standard deviation and standard error, and the sample count.
+
+    Raises
+    ------
+    ValueError
+        If either candidate is invalid, their shapes differ, the objective is
+        not callable, or ``samples`` is not a positive integer."""
     count = _validate_samples(samples)
     a = _validate_point(candidate_a, "candidate_a")
     b = _validate_point(candidate_b, "candidate_b")
@@ -863,7 +1284,11 @@ def compare_with_common_random_numbers(
 
 
 class VarianceReducedGradient:
-    """Control-variate correction for a stochastic gradient estimate."""
+    """Provide a control-variate correction for a gradient estimate.
+
+    The estimate is ``current_gradient - reference_gradient_at_current
+    + reference_gradient``. This is an SVRG-style control-variate expression;
+    the class does not itself calculate any of the input gradients."""
 
     @staticmethod
     def estimate(
@@ -871,6 +1296,29 @@ class VarianceReducedGradient:
         reference_gradient: Array,
         reference_gradient_at_current: Array,
     ) -> Array:
+        """Calculate a control-variate corrected gradient estimate.
+
+        Parameters
+        ----------
+        current_gradient:
+            Gradient estimate at the current candidate.
+        reference_gradient:
+            Reference gradient estimate, typically an average at a snapshot point.
+        reference_gradient_at_current:
+            Gradient estimate at the current candidate using the reference
+            sampling scheme.
+
+        Returns
+        -------
+        numpy.ndarray
+            Corrected gradient vector.
+
+        Raises
+        ------
+        ValueError
+            If an input is not a finite, non-empty real vector or the vectors have
+            different shapes."""
+
         vectors = []
         for value in (
             current_gradient,
@@ -891,15 +1339,33 @@ class VarianceReducedGradient:
 
 
 class VarianceReducedStochasticGradientDescent(Optimiser):
-    """SVRG-style gradient descent for stochastic objectives.
+    """Minimise a stochastic objective using an SVRG-style correction.
 
-    Uses a full sample-average gradient at a reference point and paired
-    scenario gradients to reduce noise in subsequent updates.
+    At each epoch, the method estimates a reference gradient at a snapshot
+    point, then performs inner updates using paired scenario gradients and a
+    control-variate correction.
 
-    This is a finite-difference, simulation-oriented approximation of
-    SVRG, rather than an implementation with classical finite-sum
-    convergence guarantees.
-    """
+    This is a finite-difference, simulation-oriented approximation. It does
+    not implement the assumptions or convergence guarantees of classical
+    finite-sum SVRG.
+
+    Parameters
+    ----------
+    objective:
+        Callable accepting a candidate vector and a NumPy random generator.
+    config:
+        Optimisation settings, or ``None`` to use defaults.
+    samples_per_epoch:
+        Number of scenarios used to estimate the reference gradient.
+    inner_iterations:
+        Number of corrected updates attempted per epoch.
+    gradient_step:
+        Positive finite-difference step size.
+
+    Raises
+    ------
+    ValueError
+        If the objective or any parameter is invalid."""
 
     def __init__(
         self,
@@ -909,6 +1375,26 @@ class VarianceReducedStochasticGradientDescent(Optimiser):
         inner_iterations: int = 10,
         gradient_step: float = 1e-5,
     ) -> None:
+        """Initialise the SVRG-style stochastic gradient optimiser.
+
+        Parameters
+        ----------
+        objective:
+            Stochastic objective callable with signature ``objective(x, rng)``.
+        config:
+            Optimisation settings, or ``None`` to use defaults.
+        samples_per_epoch:
+            Number of scenarios used in the reference-gradient estimate.
+        inner_iterations:
+            Number of corrected updates per epoch.
+        gradient_step:
+            Positive finite-difference step size.
+
+        Raises
+        ------
+        ValueError
+            If an argument fails validation."""
+
         self.config = _validate_config(config)
 
         if not callable(objective):
@@ -922,6 +1408,26 @@ class VarianceReducedStochasticGradientDescent(Optimiser):
         )
 
     def minimise(self, x0: Array) -> OptimisationResult:
+        """Minimise the expected objective from an initial candidate.
+
+        Parameters
+        ----------
+        x0:
+            Initial one-dimensional candidate vector.
+
+        Returns
+        -------
+        OptimisationResult
+            Best final candidate, its estimated objective value, iteration history,
+            convergence status, and algorithm metadata.
+
+        Raises
+        ------
+        ValueError
+            If ``x0`` is not a finite, non-empty real vector.
+        FloatingPointError
+            If an objective evaluation or numerical gradient is invalid."""
+
         x = _validate_point(x0)
         rng = _rng_from_config(self.config)
 
@@ -1023,12 +1529,30 @@ class VarianceReducedStochasticGradientDescent(Optimiser):
             },
         )
 
-# ---------------------------------------------------------------------------
 # Risk-sensitive and uncertainty-aware optimisation
-# ---------------------------------------------------------------------------
 
 class RobustOptimisation(Optimiser):
-    """Minimise mean performance plus a penalty for outcome variability."""
+    """Minimise mean objective value with a variability penalty.
+
+    The risk-adjusted objective is the sample mean plus ``risk_weight`` times
+    the sample standard deviation. The optimisation uses a fixed set of
+    scenario seeds and numerical finite-difference gradients.
+
+    Parameters
+    ----------
+    objective:
+        Callable accepting a candidate vector and a NumPy random generator.
+    config:
+        Optimisation settings, or ``None`` to use defaults.
+    samples:
+        Number of scenarios used to estimate mean and variability.
+    risk_weight:
+        Non-negative weight applied to the standard-deviation penalty.
+
+    Raises
+    ------
+    ValueError
+        If the objective, configuration, sample count, or risk weight is invalid."""
 
     def __init__(
         self,
@@ -1037,6 +1561,24 @@ class RobustOptimisation(Optimiser):
         samples: int = 100,
         risk_weight: float = 1.0,
     ) -> None:
+        """Initialise the risk-adjusted stochastic optimiser.
+
+        Parameters
+        ----------
+        objective:
+            Stochastic objective callable with signature ``objective(x, rng)``.
+        config:
+            Optimisation settings, or ``None`` to use defaults.
+        samples:
+            Number of simulation scenarios used in risk estimates.
+        risk_weight:
+            Non-negative multiplier for the standard-deviation penalty.
+
+        Raises
+        ------
+        ValueError
+            If an argument fails validation."""
+
         self.config = _validate_config(config)
         self.objective = objective
         self.samples = _validate_samples(samples)
@@ -1047,6 +1589,26 @@ class RobustOptimisation(Optimiser):
             raise ValueError("objective must be callable.")
 
     def evaluate_risk(self, x: Array) -> dict:
+        """Estimate mean, variability, and risk-adjusted performance at a point.
+
+        Parameters
+        ----------
+        x:
+            Candidate vector to evaluate.
+
+        Returns
+        -------
+        dict
+            Mapping with ``mean``, ``standard_deviation``, and
+            ``risk_adjusted_value`` (mean plus weighted standard deviation).
+
+        Raises
+        ------
+        ValueError
+            If ``x`` is invalid.
+        FloatingPointError
+            If an objective evaluation is invalid."""
+
         point = _validate_point(x)
         values = _evaluate_samples(
             self.objective, point, np.random.default_rng(self.config.seed),
@@ -1061,6 +1623,26 @@ class RobustOptimisation(Optimiser):
         }
 
     def minimise(self, x0: Array) -> OptimisationResult:
+        """Minimise the expected objective from an initial candidate.
+
+        Parameters
+        ----------
+        x0:
+            Initial one-dimensional candidate vector.
+
+        Returns
+        -------
+        OptimisationResult
+            Best final candidate, its estimated objective value, iteration history,
+            convergence status, and algorithm metadata.
+
+        Raises
+        ------
+        ValueError
+            If ``x0`` is not a finite, non-empty real vector.
+        FloatingPointError
+            If an objective evaluation or numerical gradient is invalid."""
+
         x = _validate_point(x0)
         rng = _rng_from_config(self.config)
         seeds = rng.integers(
@@ -1100,7 +1682,31 @@ class RobustOptimisation(Optimiser):
 
 
 class OptimisationUnderUncertainty(Optimiser):
-    """Optimise expected scenario performance with a variability penalty."""
+    """Optimise performance over a generated set of scenarios.
+
+    The scenario generator creates a fixed scenario set for each optimisation
+    run. The objective is evaluated for each scenario, and the optimiser
+    minimises the sample mean plus ``risk_weight`` times the sample standard
+    deviation.
+
+    Parameters
+    ----------
+    objective:
+        Callable accepting a candidate vector and a scenario, returning a
+        real scalar objective value.
+    scenario_generator:
+        Callable accepting a NumPy random generator and returning one scenario.
+    config:
+        Optimisation settings, or ``None`` to use defaults.
+    scenario_count:
+        Number of scenarios generated once and reused during optimisation.
+    risk_weight:
+        Non-negative weight applied to the standard-deviation penalty.
+
+    Raises
+    ------
+    ValueError
+        If either callable or any parameter is invalid."""
 
     def __init__(
         self,
@@ -1110,6 +1716,26 @@ class OptimisationUnderUncertainty(Optimiser):
         scenario_count: int = 100,
         risk_weight: float = 0.0,
     ) -> None:
+        """Initialise optimisation under uncertainty.
+
+        Parameters
+        ----------
+        objective:
+            Callable with signature ``objective(x, scenario)``.
+        scenario_generator:
+            Callable accepting a NumPy random generator and returning a scenario.
+        config:
+            Optimisation settings, or ``None`` to use defaults.
+        scenario_count:
+            Number of scenarios generated and held fixed during optimisation.
+        risk_weight:
+            Non-negative multiplier for the standard-deviation penalty.
+
+        Raises
+        ------
+        ValueError
+            If an argument fails validation."""
+
         self.config = _validate_config(config)
         self.objective = objective
         self.scenario_generator = scenario_generator
@@ -1137,6 +1763,28 @@ class OptimisationUnderUncertainty(Optimiser):
         x: Array,
         scenarios: Sequence,
     ) -> dict:
+        """Evaluate a candidate across an explicit set of scenarios.
+
+        Parameters
+        ----------
+        x:
+            Candidate vector to evaluate.
+        scenarios:
+            Non-empty sequence of scenario objects.
+
+        Returns
+        -------
+        dict
+            Mapping with the sample mean, sample standard deviation, and
+            risk-adjusted value.
+
+        Raises
+        ------
+        ValueError
+            If the candidate is invalid or ``scenarios`` is empty.
+        FloatingPointError
+            If a scenario objective does not return a finite real scalar."""
+
         point = _validate_point(x)
         if len(scenarios) == 0:
             raise ValueError("scenarios must not be empty.")
@@ -1169,6 +1817,26 @@ class OptimisationUnderUncertainty(Optimiser):
         }
 
     def minimise(self, x0: Array) -> OptimisationResult:
+        """Minimise the expected objective from an initial candidate.
+
+        Parameters
+        ----------
+        x0:
+            Initial one-dimensional candidate vector.
+
+        Returns
+        -------
+        OptimisationResult
+            Best final candidate, its estimated objective value, iteration history,
+            convergence status, and algorithm metadata.
+
+        Raises
+        ------
+        ValueError
+            If ``x0`` is not a finite, non-empty real vector.
+        FloatingPointError
+            If an objective evaluation or numerical gradient is invalid."""
+
         x = _validate_point(x0)
         scenarios = self._generate_scenarios()
 
@@ -1200,14 +1868,34 @@ class OptimisationUnderUncertainty(Optimiser):
             },
         )
 
-
-# ---------------------------------------------------------------------------
 # Bayesian optimisation for stochastic simulation objectives
-# ---------------------------------------------------------------------------
-
 
 class BayesianOptimisationOfSimulation:
-    """Apply Bayesian optimisation to a seeded sample-average objective."""
+    """Apply Bayesian optimisation to a seeded simulation objective.
+
+    A fixed set of scenario seeds is generated at construction and reused for
+    every objective evaluation. The underlying Bayesian optimiser therefore
+    sees a deterministic sample-average objective during a run.
+
+    Parameters
+    ----------
+    objective:
+        Stochastic objective callable with signature ``objective(x, rng)``.
+    bounds:
+        Finite lower and upper bound for each decision variable.
+    samples_per_evaluation:
+        Number of fixed scenarios averaged for each objective evaluation.
+    initial_points:
+        Number of initial points passed to the underlying Bayesian optimiser.
+    candidate_count:
+        Number of candidate points considered by the underlying optimiser.
+    config:
+        Optimisation settings, or ``None`` to use defaults.
+
+    Raises
+    ------
+    ValueError
+        If the objective, bounds, or any count is invalid."""
 
     def __init__(
         self,
@@ -1218,6 +1906,29 @@ class BayesianOptimisationOfSimulation:
         candidate_count: int = 1000,
         config: OptimisationConfig | None = None,
     ) -> None:
+        """Initialise Bayesian optimisation for a seeded simulation objective.
+
+        Parameters
+        ----------
+        objective:
+            Stochastic objective callable with signature ``objective(x, rng)``.
+        bounds:
+            Sequence of finite ``(lower, upper)`` pairs, one per variable, with
+            each lower bound strictly below its upper bound.
+        samples_per_evaluation:
+            Number of fixed scenarios averaged per objective evaluation.
+        initial_points:
+            Number of initial points used by the underlying Bayesian optimiser.
+        candidate_count:
+            Number of acquisition candidates considered per iteration.
+        config:
+            Optimisation settings, or ``None`` to use defaults.
+
+        Raises
+        ------
+        ValueError
+            If the objective, bounds, or any count is invalid."""
+
         self.config = _validate_config(config)
         self.objective = objective
         self.bounds = list(bounds)
@@ -1270,7 +1981,26 @@ class BayesianOptimisationOfSimulation:
         self,
         x0: Array | None = None,
     ) -> OptimisationResult:
-        """Run Bayesian optimisation using fixed common random numbers."""
+        """Run Bayesian optimisation of the fixed sample-average objective.
+
+        Parameters
+        ----------
+        x0:
+            Optional initial candidate. If supplied, it is passed to the underlying
+            Bayesian optimiser.
+
+        Returns
+        -------
+        OptimisationResult
+            Result from the underlying Bayesian optimiser, augmented with the
+            scenario count, common-random-number flag, and scenario seeds.
+
+        Raises
+        ------
+        ValueError
+            If ``x0`` is invalid for the underlying optimiser.
+        FloatingPointError
+            If a simulation objective evaluation is invalid."""
 
         def sample_average_objective(x: Array) -> float:
             values = []

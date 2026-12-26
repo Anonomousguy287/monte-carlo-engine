@@ -1,3 +1,9 @@
+/**
+ * @file variance_reduction.cpp
+ * @brief Variance-reduction techniques and supporting calculations for Monte Carlo estimators.
+ *
+ * Implementation details for the declarations in the corresponding public header.
+ */
 
 #include "montecarlo/variance_reduction.hpp"
 

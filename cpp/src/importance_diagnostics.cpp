@@ -1,3 +1,10 @@
+/**
+ * @file importance_diagnostics.cpp
+ * @brief Diagnostics for importance-sampling weights, including concentration and effective-sample-size measures.
+ *
+ * Implementation details for the declarations in the corresponding public header.
+ */
+
 #include "montecarlo/importance_diagnostics.hpp"
 
 #include <algorithm>

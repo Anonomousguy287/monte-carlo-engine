@@ -1,3 +1,5 @@
+"""Tests for Diagnostics."""
+
 import sys
 from types import ModuleType, SimpleNamespace
 

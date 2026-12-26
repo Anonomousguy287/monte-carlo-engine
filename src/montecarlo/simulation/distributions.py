@@ -1,5 +1,9 @@
+"""Probability distributions for Monte Carlo simulation.
 
-"""Continuous and discrete probability distributions with optional C++ acceleration."""
+Provides continuous, discrete, multivariate and data-driven distributions,
+with sampling and distribution-function evaluation. Selected operations can
+use the optional native backend; unsupported operations remain Python-only.
+"""
 
 import math
 from abc import ABC, abstractmethod
@@ -249,41 +253,66 @@ class _BackendMixin:
 # Base distribution classes
 
 class Distribution(ABC):
+    """Abstract interface for probability distributions.
+    
+    Concrete distributions provide sampling, a cumulative distribution function,
+    and analytical mean and variance where those quantities are defined."""
     @abstractmethod
-    def sample(self, size, rng=None):
+    def sample(self, size, rng=None) -> np.ndarray:
+        """Draw random samples.
+        
+        Args:
+            size (int | tuple[int, ...]): Output sample shape.
+            rng (numpy.random.Generator | None): Generator for reproducible sampling.
+        
+        Returns:
+            numpy.ndarray: Generated samples."""
         pass
 
     @abstractmethod
     def cdf(self, x):
+        """Evaluate the cumulative distribution function at the supplied values."""
         pass
 
     @property
     @abstractmethod
     def mean(self):
+        """Return the theoretical or empirical mean."""
         pass
 
     @property
     @abstractmethod
     def var(self):
+        """Return the theoretical or empirical variance."""
         pass
 
 
 class ContinuousDistribution(Distribution):
+    """Base class for continuous probability distributions.
+    
+    Concrete subclasses implement a probability density function (PDF)."""
     @abstractmethod
     def pdf(self, x):
+        """Evaluate the probability density function at the supplied values."""
         pass
 
 
 class DiscreteDistribution(Distribution):
+    """Base class for discrete probability distributions.
+    
+    Concrete subclasses implement a probability mass function (PMF)."""
     @abstractmethod
     def pmf(self, x):
+        """Evaluate the probability mass function at the supplied values."""
         pass
 
 
 # Continuous distributions
 
 class Uniform(_BackendMixin, ContinuousDistribution):
+    """Continuous uniform distribution on the interval [low, high]."""
     def __init__(self, low=0.0, high=1.0, *, backend="auto"):
+        """Initialise the distribution and validate its parameters."""
         if not (np.isfinite(low) and np.isfinite(high)):
             raise ValueError("Parameters must be finite")
         if low >= high:
@@ -291,13 +320,23 @@ class Uniform(_BackendMixin, ContinuousDistribution):
         self.low, self.high = float(low), float(high)
         self._init_backend(backend)
 
-    def sample(self, size, rng=None):
+    def sample(self, size, rng=None) -> np.ndarray:
+        """Draw random samples.
+        
+        Args:
+            size (int | tuple[int, ...]): Output sample shape.
+            rng (numpy.random.Generator | None): Generator for reproducible sampling.
+        
+        Returns:
+            numpy.ndarray: Generated samples."""
+        
         return self._draw(
             "uniform_samples", size, rng, (self.low, self.high),
             lambda: _get_rng(rng).uniform(self.low, self.high, size),
         )
 
     def pdf(self, x):
+        """Evaluate the probability density function at the supplied values."""
         return self._evaluate(
             "uniform_pdf", x, (self.low, self.high),
             lambda v: np.isfinite(v) & (v > self.low) & (v < self.high),
@@ -306,6 +345,7 @@ class Uniform(_BackendMixin, ContinuousDistribution):
         )
 
     def cdf(self, x):
+        """Evaluate the cumulative distribution function at the supplied values."""
         return self._evaluate(
             "uniform_cdf", x, (self.low, self.high),
             lambda v: np.isfinite(v) & (v > self.low) & (v < self.high),
@@ -314,15 +354,19 @@ class Uniform(_BackendMixin, ContinuousDistribution):
 
     @property
     def mean(self):
+        """Return the theoretical or empirical mean."""
         return (self.low + self.high) / 2
 
     @property
     def var(self):
+        """Return the theoretical or empirical variance."""
         return (self.high - self.low) ** 2 / 12
 
 
 class Normal(_BackendMixin, ContinuousDistribution):
+    """Normal (Gaussian) distribution parameterised by its mean and standard deviation."""
     def __init__(self, mu=0.0, sigma=1.0, *, backend="auto"):
+        """Initialise the distribution and validate its parameters."""
         if not (np.isfinite(mu) and np.isfinite(sigma)):
             raise ValueError("Parameters must be finite")
         if sigma <= 0:
@@ -330,13 +374,22 @@ class Normal(_BackendMixin, ContinuousDistribution):
         self.mu, self.sigma = float(mu), float(sigma)
         self._init_backend(backend)
 
-    def sample(self, size, rng=None):
+    def sample(self, size, rng=None) -> np.ndarray:
+        """Draw random samples.
+        
+        Args:
+            size (int | tuple[int, ...]): Output sample shape.
+            rng (numpy.random.Generator | None): Generator for reproducible sampling.
+        
+        Returns:
+            numpy.ndarray: Generated samples."""
         return self._draw(
             "normal_samples", size, rng, (self.mu, self.sigma),
             lambda: _get_rng(rng).normal(self.mu, self.sigma, size),
         )
 
     def pdf(self, x):
+        """Evaluate the probability density function at the supplied values."""
         def py(v):
             with np.errstate(over="ignore", invalid="ignore"):
                 exponent = -0.5 * ((v - self.mu) / self.sigma) ** 2
@@ -345,6 +398,7 @@ class Normal(_BackendMixin, ContinuousDistribution):
                               np.isfinite, py)
 
     def cdf(self, x):
+        """Evaluate the cumulative distribution function at the supplied values."""
         def py(v):
             z = (v - self.mu) / (self.sigma * np.sqrt(2))
             return 0.5 * (1.0 + _erf_vec(z))
@@ -353,15 +407,19 @@ class Normal(_BackendMixin, ContinuousDistribution):
 
     @property
     def mean(self):
+        """Return the theoretical or empirical mean."""
         return self.mu
 
     @property
     def var(self):
+        """Return the theoretical or empirical variance."""
         return self.sigma ** 2
 
 
 class Exponential(_BackendMixin, ContinuousDistribution):
+    """Exponential distribution parameterised by its positive scale (mean) parameter."""
     def __init__(self, scale=1.0, *, backend="auto"):
+        """Initialise the distribution and validate its parameters."""
         if not np.isfinite(scale):
             raise ValueError("scale must be finite")
         if scale <= 0:
@@ -369,19 +427,29 @@ class Exponential(_BackendMixin, ContinuousDistribution):
         self.scale = float(scale)
         self._init_backend(backend)
 
-    def sample(self, size, rng=None):
+    def sample(self, size, rng=None) -> np.ndarray:
+        """Draw random samples.
+        
+        Args:
+            size (int | tuple[int, ...]): Output sample shape.
+            rng (numpy.random.Generator | None): Generator for reproducible sampling.
+        
+        Returns:
+            numpy.ndarray: Generated samples."""
         return self._draw(
             "exponential_samples", size, rng, (self.scale,),
             lambda: _get_rng(rng).exponential(self.scale, size),
         )
 
     def pdf(self, x):
+        """Evaluate the probability density function at the supplied values."""
         def py(v):
             return np.where(v >= 0, np.exp(-v / self.scale) / self.scale, 0.0)
         return self._evaluate("exponential_pdf", x, (1.0 / self.scale,),
                               lambda v: np.isfinite(v) & (v > 0), py)
 
     def cdf(self, x):
+        """Evaluate the cumulative distribution function at the supplied values."""
         def py(v):
             return np.where(v >= 0, 1.0 - np.exp(-v / self.scale), 0.0)
         return self._evaluate("exponential_cdf", x, (1.0 / self.scale,),
@@ -389,15 +457,19 @@ class Exponential(_BackendMixin, ContinuousDistribution):
 
     @property
     def mean(self):
+        """Return the theoretical or empirical mean."""
         return self.scale
 
     @property
     def var(self):
+        """Return the theoretical or empirical variance."""
         return self.scale ** 2
 
 
 class Gamma(_BackendMixin, ContinuousDistribution):
+    """Gamma distribution parameterised by positive shape and scale parameters."""
     def __init__(self, shape, scale=1.0, *, backend="auto"):
+        """Initialise the distribution and validate its parameters."""
         if not (np.isfinite(shape) and np.isfinite(scale)):
             raise ValueError("Parameters must be finite")
         if shape <= 0 or scale <= 0:
@@ -405,13 +477,22 @@ class Gamma(_BackendMixin, ContinuousDistribution):
         self.shape, self.scale = float(shape), float(scale)
         self._init_backend(backend)
 
-    def sample(self, size, rng=None):
+    def sample(self, size, rng=None) -> np.ndarray:
+        """Draw random samples.
+        
+        Args:
+            size (int | tuple[int, ...]): Output sample shape.
+            rng (numpy.random.Generator | None): Generator for reproducible sampling.
+        
+        Returns:
+            numpy.ndarray: Generated samples."""
         return self._python_only(
             "gamma_sampling",
             lambda: _get_rng(rng).gamma(self.shape, self.scale, size),
         )
 
     def pdf(self, x):
+        """Evaluate the probability density function at the supplied values."""
         def py(v):
             with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
                 result = v ** (self.shape - 1) * np.exp(-v / self.scale)
@@ -424,6 +505,7 @@ class Gamma(_BackendMixin, ContinuousDistribution):
                               lambda v: np.isfinite(v) & (v > 0), py)
 
     def cdf(self, x):
+        """Evaluate the cumulative distribution function at the supplied values."""
         def py(v):
             return np.vectorize(
                 lambda z: _regularized_gamma_p(self.shape, z / self.scale)
@@ -435,15 +517,19 @@ class Gamma(_BackendMixin, ContinuousDistribution):
 
     @property
     def mean(self):
+        """Return the theoretical or empirical mean."""
         return self.shape * self.scale
 
     @property
     def var(self):
+        """Return the theoretical or empirical variance."""
         return self.shape * self.scale ** 2
 
 
 class Beta(_BackendMixin, ContinuousDistribution):
+    """Beta distribution supported on [0, 1], parameterised by positive alpha and beta values."""
     def __init__(self, alpha, beta, *, backend="auto"):
+        """Initialise the distribution and validate its parameters."""
         if not (np.isfinite(alpha) and np.isfinite(beta)):
             raise ValueError("Parameters must be finite")
         if alpha <= 0 or beta <= 0:
@@ -451,13 +537,23 @@ class Beta(_BackendMixin, ContinuousDistribution):
         self.alpha, self.beta = float(alpha), float(beta)
         self._init_backend(backend)
 
-    def sample(self, size, rng=None):
+    def sample(self, size, rng=None) -> np.ndarray:
+        """Draw random samples.
+        
+        Args:
+            size (int | tuple[int, ...]): Output sample shape.
+            rng (numpy.random.Generator | None): Generator for reproducible sampling.
+        
+        Returns:
+            numpy.ndarray: Generated samples."""
+        
         return self._python_only(
             "beta_sampling",
             lambda: _get_rng(rng).beta(self.alpha, self.beta, size),
         )
 
     def pdf(self, x):
+        """Evaluate the probability density function at the supplied values."""
         def py(v):
             beta_constant = (
                 math.gamma(self.alpha) * math.gamma(self.beta)
@@ -480,6 +576,7 @@ class Beta(_BackendMixin, ContinuousDistribution):
                               lambda v: np.isfinite(v) & (v > 0) & (v < 1), py)
 
     def cdf(self, x):
+        """Evaluate the cumulative distribution function at the supplied values."""
         def py(v):
             def one(z):
                 if np.isnan(z):
@@ -495,16 +592,20 @@ class Beta(_BackendMixin, ContinuousDistribution):
 
     @property
     def mean(self):
+        """Return the theoretical or empirical mean."""
         return self.alpha / (self.alpha + self.beta)
 
     @property
     def var(self):
+        """Return the theoretical or empirical variance."""
         a, b = self.alpha, self.beta
         return a * b / ((a + b) ** 2 * (a + b + 1))
 
 
 class Lognormal(_BackendMixin, ContinuousDistribution):
+    """Lognormal distribution whose logarithm is normally distributed with parameters mu and sigma."""
     def __init__(self, mu=0.0, sigma=1.0, *, backend="auto"):
+        """Initialise the distribution and validate its parameters."""
         if not (np.isfinite(mu) and np.isfinite(sigma)):
             raise ValueError("Parameters must be finite")
         if sigma <= 0:
@@ -512,13 +613,23 @@ class Lognormal(_BackendMixin, ContinuousDistribution):
         self.mu, self.sigma = float(mu), float(sigma)
         self._init_backend(backend)
 
-    def sample(self, size, rng=None):
+    def sample(self, size, rng=None) -> np.ndarray:
+        """Draw random samples.
+        
+        Args:
+            size (int | tuple[int, ...]): Output sample shape.
+            rng (numpy.random.Generator | None): Generator for reproducible sampling.
+        
+        Returns:
+            numpy.ndarray: Generated samples."""
+        
         return self._python_only(
             "lognormal_sampling",
             lambda: _get_rng(rng).lognormal(self.mu, self.sigma, size),
         )
 
     def pdf(self, x):
+        """Evaluate the probability density function at the supplied values."""
         def py(v):
             with np.errstate(divide="ignore", invalid="ignore"):
                 z = (np.log(v) - self.mu) / self.sigma
@@ -530,6 +641,7 @@ class Lognormal(_BackendMixin, ContinuousDistribution):
                               lambda v: np.isfinite(v) & (v > 0), py)
 
     def cdf(self, x):
+        """Evaluate the cumulative distribution function at the supplied values."""
         def py(v):
             with np.errstate(divide="ignore", invalid="ignore"):
                 z = (np.log(v) - self.mu) / (self.sigma * np.sqrt(2))
@@ -539,17 +651,21 @@ class Lognormal(_BackendMixin, ContinuousDistribution):
 
     @property
     def mean(self):
+        """Return the theoretical or empirical mean."""
         return math.exp(self.mu + self.sigma ** 2 / 2)
 
     @property
     def var(self):
+        """Return the theoretical or empirical variance."""
         return (math.exp(self.sigma ** 2) - 1) * math.exp(
             2 * self.mu + self.sigma ** 2
         )
 
 
 class Weibull(_BackendMixin, ContinuousDistribution):
+    """Weibull distribution parameterised by positive shape and scale values."""
     def __init__(self, shape, scale=1.0, *, backend="auto"):
+        """Initialise the distribution and validate its parameters."""
         if not (np.isfinite(shape) and np.isfinite(scale)):
             raise ValueError("Parameters must be finite")
         if shape <= 0 or scale <= 0:
@@ -557,13 +673,22 @@ class Weibull(_BackendMixin, ContinuousDistribution):
         self.shape, self.scale = float(shape), float(scale)
         self._init_backend(backend)
 
-    def sample(self, size, rng=None):
+    def sample(self, size, rng=None) -> np.ndarray:
+        """Draw random samples.
+        
+        Args:
+            size (int | tuple[int, ...]): Output sample shape.
+            rng (numpy.random.Generator | None): Generator for reproducible sampling.
+        
+        Returns:
+            numpy.ndarray: Generated samples."""
         return self._python_only(
             "weibull_sampling",
             lambda: self.scale * _get_rng(rng).weibull(self.shape, size),
         )
 
     def pdf(self, x):
+        """Evaluate the probability density function at the supplied values."""
         def py(v):
             k, s = self.shape, self.scale
             with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
@@ -574,6 +699,7 @@ class Weibull(_BackendMixin, ContinuousDistribution):
                               lambda v: np.isfinite(v) & (v > 0), py)
 
     def cdf(self, x):
+        """Evaluate the cumulative distribution function at the supplied values."""
         def py(v):
             with np.errstate(invalid="ignore", over="ignore"):
                 return np.where(v >= 0, 1 - np.exp(-(v / self.scale) ** self.shape), 0.0)
@@ -582,10 +708,12 @@ class Weibull(_BackendMixin, ContinuousDistribution):
 
     @property
     def mean(self):
+        """Return the theoretical or empirical mean."""
         return self.scale * math.gamma(1 + 1 / self.shape)
 
     @property
     def var(self):
+        """Return the theoretical or empirical variance."""
         return self.scale ** 2 * (
             math.gamma(1 + 2 / self.shape)
             - math.gamma(1 + 1 / self.shape) ** 2
@@ -593,7 +721,9 @@ class Weibull(_BackendMixin, ContinuousDistribution):
 
 
 class ChiSquared(_BackendMixin, ContinuousDistribution):
+    """Chi-squared distribution parameterised by its positive degrees of freedom."""
     def __init__(self, df, *, backend="auto"):
+        """Initialise the distribution and validate its parameters."""
         if not np.isfinite(df):
             raise ValueError("df must be finite")
         if df <= 0:
@@ -601,13 +731,22 @@ class ChiSquared(_BackendMixin, ContinuousDistribution):
         self.df = float(df)
         self._init_backend(backend)
 
-    def sample(self, size, rng=None):
+    def sample(self, size, rng=None) -> np.ndarray:
+        """Draw random samples.
+        
+        Args:
+            size (int | tuple[int, ...]): Output sample shape.
+            rng (numpy.random.Generator | None): Generator for reproducible sampling.
+        
+        Returns:
+            numpy.ndarray: Generated samples."""
         return self._python_only(
             "chi_squared_sampling",
             lambda: _get_rng(rng).chisquare(self.df, size),
         )
 
     def pdf(self, x):
+        """Evaluate the probability density function at the supplied values."""
         def py(v):
             with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
                 result = v ** (self.df / 2 - 1) * np.exp(-v / 2)
@@ -618,6 +757,7 @@ class ChiSquared(_BackendMixin, ContinuousDistribution):
                               lambda v: np.isfinite(v) & (v > 0), py)
 
     def cdf(self, x):
+        """Evaluate the cumulative distribution function at the supplied values."""
         def py(v):
             return np.vectorize(
                 lambda z: _regularized_gamma_p(self.df / 2, z / 2)
@@ -629,15 +769,19 @@ class ChiSquared(_BackendMixin, ContinuousDistribution):
 
     @property
     def mean(self):
+        """Return the theoretical or empirical mean."""
         return self.df
 
     @property
     def var(self):
+        """Return the theoretical or empirical variance."""
         return 2 * self.df
 
 
 class StudentsT(_BackendMixin, ContinuousDistribution):
+    """Student's t-distribution parameterised by its positive degrees of freedom."""
     def __init__(self, df, *, backend="auto"):
+        """Initialise the distribution and validate its parameters."""
         if not np.isfinite(df):
             raise ValueError("df must be finite")
         if df <= 0:
@@ -645,13 +789,22 @@ class StudentsT(_BackendMixin, ContinuousDistribution):
         self.df = float(df)
         self._init_backend(backend)
 
-    def sample(self, size, rng=None):
+    def sample(self, size, rng=None) -> np.ndarray:
+        """Draw random samples.
+        
+        Args:
+            size (int | tuple[int, ...]): Output sample shape.
+            rng (numpy.random.Generator | None): Generator for reproducible sampling.
+        
+        Returns:
+            numpy.ndarray: Generated samples."""
         return self._python_only(
             "student_t_sampling",
             lambda: _get_rng(rng).standard_t(self.df, size),
         )
 
     def pdf(self, x):
+        """Evaluate the probability density function at the supplied values."""
         def py(v):
             num = math.gamma((self.df + 1) / 2)
             den = np.sqrt(self.df * np.pi) * math.gamma(self.df / 2)
@@ -659,6 +812,7 @@ class StudentsT(_BackendMixin, ContinuousDistribution):
         return self._evaluate("student_t_pdf", x, (self.df,), np.isfinite, py)
 
     def cdf(self, x):
+        """Evaluate the cumulative distribution function at the supplied values."""
         def py(v):
             def one(value):
                 if np.isnan(value):
@@ -675,17 +829,23 @@ class StudentsT(_BackendMixin, ContinuousDistribution):
 
     @property
     def mean(self):
+        """Return the theoretical or empirical mean."""
         return 0.0 if self.df > 1 else float("nan")
 
     @property
     def var(self):
+        """Return the theoretical or empirical variance."""
         return self.df / (self.df - 2) if self.df > 2 else float("nan")
 
 
 # Multivariate and data-driven distributions (Python implementation)
 
 class MultivariateNormal(_BackendMixin, ContinuousDistribution):
+    """Multivariate normal distribution with a vector mean and positive-definite covariance matrix.
+    
+    Sampling and density evaluation are provided; the CDF is not implemented."""
     def __init__(self, mean, cov, *, backend="auto"):
+        """Initialise the distribution and validate its parameters."""
         self._init_backend(backend)
         self.mean_vec = np.asarray(mean, dtype=float)
         self.cov_mat = np.asarray(cov, dtype=float)
@@ -709,13 +869,22 @@ class MultivariateNormal(_BackendMixin, ContinuousDistribution):
         _, self._log_det = np.linalg.slogdet(self.cov_mat)
         self._dim = len(self.mean_vec)
 
-    def sample(self, size, rng=None):
+    def sample(self, size, rng=None) -> np.ndarray:
+        """Draw random samples.
+        
+        Args:
+            size (int | tuple[int, ...]): Output sample shape.
+            rng (numpy.random.Generator | None): Generator for reproducible sampling.
+        
+        Returns:
+            numpy.ndarray: Generated samples."""
         return self._python_only(
             "multivariate_normal_sampling",
             lambda: _get_rng(rng).multivariate_normal(self.mean_vec, self.cov_mat, size),
         )
 
     def pdf(self, x):
+        """Evaluate the probability density function at the supplied values."""
         def calculate():
             values = np.atleast_2d(x)
             diff = values - self.mean_vec
@@ -728,21 +897,26 @@ class MultivariateNormal(_BackendMixin, ContinuousDistribution):
         return self._python_only("multivariate_normal_pdf", calculate)
 
     def cdf(self, x):
+        """Evaluate the cumulative distribution function at the supplied values."""
         raise NotImplementedError("Multivariate CDF requires numerical integration.")
 
     @property
     def mean(self):
+        """Return the theoretical or empirical mean."""
         return self.mean_vec
 
     @property
     def var(self):
+        """Return the theoretical or empirical variance."""
         return np.diag(self.cov_mat)
 
 
 # Discrete distributions
 
 class Binomial(_BackendMixin, DiscreteDistribution):
+    """Binomial distribution counting successes in n independent Bernoulli trials."""
     def __init__(self, n, p, *, backend="auto"):
+        """Initialise the distribution and validate its parameters."""
         if isinstance(n, bool) or not isinstance(n, Integral):
             raise TypeError("n must be an integer")
         if not np.isfinite(p):
@@ -752,7 +926,15 @@ class Binomial(_BackendMixin, DiscreteDistribution):
         self.n, self.p = int(n), float(p)
         self._init_backend(backend)
 
-    def sample(self, size, rng=None):
+    def sample(self, size, rng=None) -> np.ndarray:
+        """Draw random samples.
+        
+        Args:
+            size (int | tuple[int, ...]): Output sample shape.
+            rng (numpy.random.Generator | None): Generator for reproducible sampling.
+        
+        Returns:
+            numpy.ndarray: Generated samples."""
         if self.p in (0.0, 1.0):
             return self._python_only(
                 "binomial_sampling",
@@ -769,6 +951,7 @@ class Binomial(_BackendMixin, DiscreteDistribution):
         )
 
     def pmf(self, x):
+        """Evaluate the probability mass function at the supplied values."""
         values = np.asarray(x, dtype=float)
         valid = (
             np.isfinite(values) & (values >= 0) & (values <= self.n)
@@ -823,6 +1006,7 @@ class Binomial(_BackendMixin, DiscreteDistribution):
         )
 
     def cdf(self, x):
+        """Evaluate the cumulative distribution function at the supplied values."""
         values = np.asarray(x, dtype=float)
 
         def py(v):
@@ -851,21 +1035,33 @@ class Binomial(_BackendMixin, DiscreteDistribution):
 
     @property
     def mean(self):
+        """Return the theoretical or empirical mean."""
         return self.n * self.p
 
     @property
     def var(self):
+        """Return the theoretical or empirical variance."""
         return self.n * self.p * (1 - self.p)
 
 
 class Poisson(_BackendMixin, DiscreteDistribution):
+    """Poisson distribution parameterised by its non-negative event-rate parameter lambda."""
     def __init__(self, lam, *, backend="auto"):
+        """Initialise the distribution and validate its parameters."""
         if not np.isfinite(lam) or lam < 0:
             raise ValueError("lam must be finite and non-negative")
         self.lam = float(lam)
         self._init_backend(backend)
 
-    def sample(self, size, rng=None):
+    def sample(self, size, rng=None) -> np.ndarray:
+        """Draw random samples.
+        
+        Args:
+            size (int | tuple[int, ...]): Output sample shape.
+            rng (numpy.random.Generator | None): Generator for reproducible sampling.
+        
+        Returns:
+            numpy.ndarray: Generated samples."""
         if self.lam == 0:
             return self._python_only(
                 "poisson_sampling",
@@ -877,6 +1073,7 @@ class Poisson(_BackendMixin, DiscreteDistribution):
         )
 
     def pmf(self, x):
+        """Evaluate the probability mass function at the supplied values."""
         values = np.asarray(x, dtype=float)
         valid = np.isfinite(values) & (values >= 0) & (values == np.floor(values))
 
@@ -901,6 +1098,7 @@ class Poisson(_BackendMixin, DiscreteDistribution):
         )
 
     def cdf(self, x):
+        """Evaluate the cumulative distribution function at the supplied values."""
         values = np.asarray(x, dtype=float)
 
         def py(v):
@@ -930,19 +1128,23 @@ class Poisson(_BackendMixin, DiscreteDistribution):
 
     @property
     def mean(self):
+        """Return the theoretical or empirical mean."""
         return self.lam
 
     @property
     def var(self):
+        """Return the theoretical or empirical variance."""
         return self.lam
 
 
 # Data-driven distributions (Python only)
 
 class Empirical(_BackendMixin, Distribution):
+    """Empirical distribution constructed from a finite collection of observed values."""
     """Strict empirical distribution (step-function CDF)."""
 
     def __init__(self, data, *, backend="auto"):
+        """Initialise the distribution and validate its parameters."""
         self._init_backend(backend)
         self.data = np.asarray(data, dtype=float)
         if self.data.ndim != 1:
@@ -953,13 +1155,22 @@ class Empirical(_BackendMixin, Distribution):
             raise ValueError("Data must contain finite values")
         self.data = np.sort(self.data)
 
-    def sample(self, size, rng=None):
+    def sample(self, size, rng=None) -> np.ndarray:
+        """Draw random samples.
+        
+        Args:
+            size (int | tuple[int, ...]): Output sample shape.
+            rng (numpy.random.Generator | None): Generator for reproducible sampling.
+        
+        Returns:
+            numpy.ndarray: Generated samples."""
         return self._python_only(
             "empirical_sampling",
             lambda: _get_rng(rng).choice(self.data, size=size, replace=True),
         )
 
     def cdf(self, x):
+        """Evaluate the cumulative distribution function at the supplied values."""
         def calculate():
             result = np.searchsorted(self.data, x, side="right") / len(self.data)
             return float(result) if np.ndim(result) == 0 else result
@@ -967,17 +1178,21 @@ class Empirical(_BackendMixin, Distribution):
 
     @property
     def mean(self):
+        """Return the theoretical or empirical mean."""
         return float(np.mean(self.data))
 
     @property
     def var(self):
+        """Return the theoretical or empirical variance."""
         return float(np.var(self.data, ddof=1))
 
 
 class GaussianKDE(_BackendMixin, ContinuousDistribution):
+    """Gaussian kernel density estimate fitted to one-dimensional observations."""
     """Kernel Density Estimation using a Gaussian kernel."""
 
     def __init__(self, data, bandwidth=None, *, backend="auto"):
+        """Initialise the distribution and validate its parameters."""
         self._init_backend(backend)
         self.data = np.asarray(data, dtype=float)
         if self.data.ndim != 1:
@@ -998,7 +1213,15 @@ class GaussianKDE(_BackendMixin, ContinuousDistribution):
                 raise ValueError("bandwidth must be finite and > 0")
             self.bandwidth = float(bandwidth)
 
-    def sample(self, size, rng=None):
+    def sample(self, size, rng=None) -> np.ndarray:
+        """Draw random samples.
+        
+        Args:
+            size (int | tuple[int, ...]): Output sample shape.
+            rng (numpy.random.Generator | None): Generator for reproducible sampling.
+        
+        Returns:
+            numpy.ndarray: Generated samples."""
         def calculate():
             generator = _get_rng(rng)
             base = generator.choice(self.data, size=size, replace=True)
@@ -1006,6 +1229,7 @@ class GaussianKDE(_BackendMixin, ContinuousDistribution):
         return self._python_only("kde_sampling", calculate)
 
     def pdf(self, x):
+        """Evaluate the probability density function at the supplied values."""
         def calculate():
             values = np.atleast_1d(x)
             diff = (values[:, None] - self.data[None, :]) / self.bandwidth
@@ -1017,6 +1241,7 @@ class GaussianKDE(_BackendMixin, ContinuousDistribution):
         return self._python_only("kde_pdf", calculate)
 
     def cdf(self, x):
+        """Evaluate the cumulative distribution function at the supplied values."""
         def calculate():
             values = np.atleast_1d(x)
             z = (values[:, None] - self.data[None, :]) / self.bandwidth
@@ -1026,8 +1251,10 @@ class GaussianKDE(_BackendMixin, ContinuousDistribution):
 
     @property
     def mean(self):
+        """Return the theoretical or empirical mean."""
         return float(np.mean(self.data))
 
     @property
     def var(self):
+        """Return the theoretical or empirical variance."""
         return float(np.var(self.data, ddof=1) + self.bandwidth ** 2)

@@ -1,3 +1,10 @@
+/**
+ * @file convergence.cpp
+ * @brief Convergence histories, error analysis, repeatability checks, and precision-based stopping utilities.
+ *
+ * Implementation details for the declarations in the corresponding public header.
+ */
+
 #include "montecarlo/convergence.hpp"
 
 #include <cmath>

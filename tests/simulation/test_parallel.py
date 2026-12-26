@@ -1,8 +1,4 @@
-"""Tests for parallel Monte Carlo estimation.
-
-The helper functions are deliberately defined at module level: ProcessPoolExecutor
-must be able to pickle them when it starts worker processes.
-"""
+"""Tests for parallel Monte Carlo estimation."""
 
 import math
 
@@ -14,7 +10,6 @@ from montecarlo.simulation.parallel import (
     batch_simulation,
     spawn_generators,
 )
-
 
 def _normal_sampler(samples, rng):
     """Draw standard-normal samples using the worker's Generator."""
