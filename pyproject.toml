@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "monte-carlo-engine"
-version = "0.1.0"
+version = "1.0.0"
 description = "A Monte Carlo simulation and numerical optimisation library with a C++ backend."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -19,7 +19,6 @@ dev = [
     "pytest>=7.4",
     "pytest-cov>=4.1",
     "pybind11>=2.11",
-    "scikit-build-core>=0.8",
 ]
 
 [tool.setuptools]
@@ -33,5 +32,9 @@ testpaths = ["tests"]
 
 [dependency-groups]
 dev = [
-    "ruff>=0.17.6",
+    "jupyterlab>=4.6.7",
+    "mkdocs>=1.6.1",
+    "mkdocs-material>=9.7.7",
+    "mkdocstrings[python]>=1.0.6",
+    "pymdown-extensions>=12.3",
 ]

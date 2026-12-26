@@ -1,0 +1,502 @@
+# Python source callable coverage audit
+
+This inventory was generated from the uploaded `src/montecarlo` tree by parsing the Python source files. It records top-level functions, classes and methods, including private helpers. It is a source-coverage checklist, not a claim that every entry is a supported public API.
+
+## Scope and findings
+
+- Python modules inspected: **15**
+- Definitions inventoried: **448**
+- Top-level functions: **161**
+- Classes: **76**
+- Class methods: **211**
+- Definitions without a docstring: **239**
+
+Every definition should be classified as public API, private implementation detail, protocol method, or test-only helper. Public API entries should have complete parameter, return and exception documentation. Private helpers should normally remain internal; they do not all need user-facing usage examples.
+
+## Definitions by module
+
+### `montecarlo._backend`
+- `_validate_function_name` (function, line 18) — docstring present
+- `validate_backend` (function, line 25) — docstring present
+- `cpp_available` (function, line 32) — docstring present
+- `available_backends` (function, line 37) — docstring present
+- `cpp_function` (function, line 42) — docstring present
+- `select_backend` (function, line 53) — docstring present
+- `dispatch` (function, line 100) — docstring present
+
+### `montecarlo.simulation.convergence`
+- `_as_1d_array` (function, line 8) — docstring present
+- `_validate_native_history` (function, line 20) — docstring present
+- `running_mean` (function, line 38) — docstring present
+- `running_variance` (function, line 62) — docstring present
+- `running_standard_error` (function, line 102) — docstring present
+- `confidence_interval_evolution` (function, line 113) — docstring present
+- `check_running_mean_stability` (function, line 150) — docstring present
+- `convergence_rate` (function, line 189) — docstring present
+- `error_vs_sample_size` (function, line 228) — docstring present
+- `compare_variance_reduction` (function, line 316) — docstring present
+- `check_repeatability` (function, line 345) — docstring present
+- `gelman_rubin` (function, line 389) — docstring present
+
+### `montecarlo.simulation.sampling`
+- `_get_rng` (function, line 14) — docstring present
+- `_validate_count` (function, line 25) — docstring present
+- `_validate_native_samples` (function, line 38) — **MISSING DOCSTRING**
+- `_get_total_samples` (function, line 47) — docstring present
+- `_as_real_array` (function, line 66) — docstring present
+- `_scalar_density` (function, line 84) — docstring present
+- `box_muller` (function, line 102) — docstring present
+- `_box_muller_values` (function, line 131) — **MISSING DOCSTRING**
+- `normal` (function, line 148) — docstring present
+- `uniform` (function, line 157) — docstring present
+- `exponential` (function, line 220) — docstring present
+- `inverse_transform` (function, line 267) — docstring present
+- `rejection_sampling` (function, line 299) — docstring present
+- `metropolis_hastings` (function, line 397) — docstring present
+- `gibbs_sampling` (function, line 473) — docstring present
+- `multivariate_normal` (function, line 540) — docstring present
+
+### `montecarlo.simulation.parallel`
+- `_validate_integer` (function, line 13) — docstring present
+- `_validate_seed` (function, line 26) — docstring present
+- `_validate_confidence` (function, line 34) — docstring present
+- `_validate_finite_real` (function, line 51) — docstring present
+- `_resolve_seed` (function, line 63) — docstring present
+- `_validate_native_samples` (function, line 71) — docstring present
+- `_calculate_interval` (function, line 87) — docstring present
+- `spawn_generators` (function, line 101) — docstring present
+- `_spawn_seeds` (function, line 118) — docstring present
+- `_partition_samples` (function, line 130) — docstring present
+- `_run_batch` (function, line 141) — docstring present
+- `batch_simulation` (function, line 151) — docstring present
+- `_worker_estimate` (function, line 212) — docstring present
+- `_combine_estimates` (function, line 229) — docstring present
+- `parallel_estimate_mean` (function, line 279) — docstring present
+- `parallel_uniform_samples` (function, line 358) — docstring present
+- `parallel_normal_samples` (function, line 388) — docstring present
+- `parallel_mean` (function, line 429) — docstring present
+- `parallel_pi` (function, line 473) — docstring present
+
+### `montecarlo.simulation.estimators`
+- `Estimate` (class, line 14) — docstring present
+- `_validate_samples` (function, line 23) — docstring present
+- `_validate_confidence` (function, line 35) — docstring present
+- `_as_real_array` (function, line 46) — docstring present
+- `_interval` (function, line 63) — docstring present
+- `_wilson_interval` (function, line 78) — docstring present
+- `_check_observations` (function, line 116) — docstring present
+- `_check_samples` (function, line 127) — docstring present
+- `_summarise` (function, line 141) — docstring present
+- `estimate_mean` (function, line 172) — docstring present
+- `estimate_variance` (function, line 191) — docstring present
+- `estimate_probability` (function, line 226) — docstring present
+- `integrate` (function, line 262) — docstring present
+- `integrate_box` (function, line 297) — docstring present
+- `SequentialMean` (class, line 345) — docstring present
+- `SequentialMean.__init__` (method, line 355) — **MISSING DOCSTRING**
+- `SequentialMean.update` (method, line 361) — docstring present
+- `SequentialMean.variance` (method, line 396) — docstring present
+- `SequentialMean.standard_error` (method, line 403) — docstring present
+- `SequentialMean.result` (method, line 411) — docstring present
+
+### `montecarlo.simulation.core`
+- `_validate_integer` (function, line 9) — docstring present
+- `SimulationConfig` (class, line 18) — docstring present
+- `SimulationConfig.__post_init__` (method, line 33) — **MISSING DOCSTRING**
+- `SimulationContext` (class, line 48) — docstring present
+- `SimulationContext.__init__` (method, line 55) — **MISSING DOCSTRING**
+- `SimulationContext._from_seed_sequence` (method, line 63) — docstring present
+- `SimulationContext.spawn` (method, line 73) — docstring present
+- `iter_batches` (function, line 84) — docstring present
+
+### `montecarlo.simulation.distributions`
+- `_regularized_gamma_q_cf` (function, line 13) — **MISSING DOCSTRING**
+- `_regularized_gamma_p` (function, line 48) — **MISSING DOCSTRING**
+- `_beta_continued_fraction` (function, line 74) — **MISSING DOCSTRING**
+- `_incomplete_beta` (function, line 116) — **MISSING DOCSTRING**
+- `_erf_vec` (function, line 136) — **MISSING DOCSTRING**
+- `_get_rng` (function, line 140) — **MISSING DOCSTRING**
+- `_seed_from_rng` (function, line 150) — **MISSING DOCSTRING**
+- `_sample_shape` (function, line 156) — docstring present
+- `_native_sample` (function, line 179) — **MISSING DOCSTRING**
+- `_native_map` (function, line 192) — docstring present
+- `_BackendMixin` (class, line 215) — **MISSING DOCSTRING**
+- `_BackendMixin._init_backend` (method, line 216) — **MISSING DOCSTRING**
+- `_BackendMixin._evaluate` (method, line 219) — **MISSING DOCSTRING**
+- `_BackendMixin._draw` (method, line 229) — **MISSING DOCSTRING**
+- `_BackendMixin._python_only` (method, line 237) — **MISSING DOCSTRING**
+- `Distribution` (class, line 248) — **MISSING DOCSTRING**
+- `Distribution.sample` (method, line 250) — **MISSING DOCSTRING**
+- `Distribution.cdf` (method, line 254) — **MISSING DOCSTRING**
+- `Distribution.mean` (method, line 259) — **MISSING DOCSTRING**
+- `Distribution.var` (method, line 264) — **MISSING DOCSTRING**
+- `ContinuousDistribution` (class, line 268) — **MISSING DOCSTRING**
+- `ContinuousDistribution.pdf` (method, line 270) — **MISSING DOCSTRING**
+- `DiscreteDistribution` (class, line 274) — **MISSING DOCSTRING**
+- `DiscreteDistribution.pmf` (method, line 276) — **MISSING DOCSTRING**
+- `Uniform` (class, line 282) — **MISSING DOCSTRING**
+- `Uniform.__init__` (method, line 283) — **MISSING DOCSTRING**
+- `Uniform.sample` (method, line 291) — **MISSING DOCSTRING**
+- `Uniform.pdf` (method, line 297) — **MISSING DOCSTRING**
+- `Uniform.cdf` (method, line 305) — **MISSING DOCSTRING**
+- `Uniform.mean` (method, line 313) — **MISSING DOCSTRING**
+- `Uniform.var` (method, line 317) — **MISSING DOCSTRING**
+- `Normal` (class, line 321) — **MISSING DOCSTRING**
+- `Normal.__init__` (method, line 322) — **MISSING DOCSTRING**
+- `Normal.sample` (method, line 330) — **MISSING DOCSTRING**
+- `Normal.pdf` (method, line 336) — **MISSING DOCSTRING**
+- `Normal.cdf` (method, line 344) — **MISSING DOCSTRING**
+- `Normal.mean` (method, line 352) — **MISSING DOCSTRING**
+- `Normal.var` (method, line 356) — **MISSING DOCSTRING**
+- `Exponential` (class, line 360) — **MISSING DOCSTRING**
+- `Exponential.__init__` (method, line 361) — **MISSING DOCSTRING**
+- `Exponential.sample` (method, line 369) — **MISSING DOCSTRING**
+- `Exponential.pdf` (method, line 375) — **MISSING DOCSTRING**
+- `Exponential.cdf` (method, line 381) — **MISSING DOCSTRING**
+- `Exponential.mean` (method, line 388) — **MISSING DOCSTRING**
+- `Exponential.var` (method, line 392) — **MISSING DOCSTRING**
+- `Gamma` (class, line 396) — **MISSING DOCSTRING**
+- `Gamma.__init__` (method, line 397) — **MISSING DOCSTRING**
+- `Gamma.sample` (method, line 405) — **MISSING DOCSTRING**
+- `Gamma.pdf` (method, line 411) — **MISSING DOCSTRING**
+- `Gamma.cdf` (method, line 423) — **MISSING DOCSTRING**
+- `Gamma.mean` (method, line 434) — **MISSING DOCSTRING**
+- `Gamma.var` (method, line 438) — **MISSING DOCSTRING**
+- `Beta` (class, line 442) — **MISSING DOCSTRING**
+- `Beta.__init__` (method, line 443) — **MISSING DOCSTRING**
+- `Beta.sample` (method, line 451) — **MISSING DOCSTRING**
+- `Beta.pdf` (method, line 457) — **MISSING DOCSTRING**
+- `Beta.cdf` (method, line 479) — **MISSING DOCSTRING**
+- `Beta.mean` (method, line 494) — **MISSING DOCSTRING**
+- `Beta.var` (method, line 498) — **MISSING DOCSTRING**
+- `Lognormal` (class, line 503) — **MISSING DOCSTRING**
+- `Lognormal.__init__` (method, line 504) — **MISSING DOCSTRING**
+- `Lognormal.sample` (method, line 512) — **MISSING DOCSTRING**
+- `Lognormal.pdf` (method, line 518) — **MISSING DOCSTRING**
+- `Lognormal.cdf` (method, line 529) — **MISSING DOCSTRING**
+- `Lognormal.mean` (method, line 538) — **MISSING DOCSTRING**
+- `Lognormal.var` (method, line 542) — **MISSING DOCSTRING**
+- `Weibull` (class, line 548) — **MISSING DOCSTRING**
+- `Weibull.__init__` (method, line 549) — **MISSING DOCSTRING**
+- `Weibull.sample` (method, line 557) — **MISSING DOCSTRING**
+- `Weibull.pdf` (method, line 563) — **MISSING DOCSTRING**
+- `Weibull.cdf` (method, line 573) — **MISSING DOCSTRING**
+- `Weibull.mean` (method, line 581) — **MISSING DOCSTRING**
+- `Weibull.var` (method, line 585) — **MISSING DOCSTRING**
+- `ChiSquared` (class, line 592) — **MISSING DOCSTRING**
+- `ChiSquared.__init__` (method, line 593) — **MISSING DOCSTRING**
+- `ChiSquared.sample` (method, line 601) — **MISSING DOCSTRING**
+- `ChiSquared.pdf` (method, line 607) — **MISSING DOCSTRING**
+- `ChiSquared.cdf` (method, line 617) — **MISSING DOCSTRING**
+- `ChiSquared.mean` (method, line 628) — **MISSING DOCSTRING**
+- `ChiSquared.var` (method, line 632) — **MISSING DOCSTRING**
+- `StudentsT` (class, line 636) — **MISSING DOCSTRING**
+- `StudentsT.__init__` (method, line 637) — **MISSING DOCSTRING**
+- `StudentsT.sample` (method, line 645) — **MISSING DOCSTRING**
+- `StudentsT.pdf` (method, line 651) — **MISSING DOCSTRING**
+- `StudentsT.cdf` (method, line 658) — **MISSING DOCSTRING**
+- `StudentsT.mean` (method, line 674) — **MISSING DOCSTRING**
+- `StudentsT.var` (method, line 678) — **MISSING DOCSTRING**
+- `MultivariateNormal` (class, line 684) — **MISSING DOCSTRING**
+- `MultivariateNormal.__init__` (method, line 685) — **MISSING DOCSTRING**
+- `MultivariateNormal.sample` (method, line 709) — **MISSING DOCSTRING**
+- `MultivariateNormal.pdf` (method, line 715) — **MISSING DOCSTRING**
+- `MultivariateNormal.cdf` (method, line 727) — **MISSING DOCSTRING**
+- `MultivariateNormal.mean` (method, line 731) — **MISSING DOCSTRING**
+- `MultivariateNormal.var` (method, line 735) — **MISSING DOCSTRING**
+- `Binomial` (class, line 741) — **MISSING DOCSTRING**
+- `Binomial.__init__` (method, line 742) — **MISSING DOCSTRING**
+- `Binomial.sample` (method, line 752) — **MISSING DOCSTRING**
+- `Binomial.pmf` (method, line 768) — **MISSING DOCSTRING**
+- `Binomial.cdf` (method, line 822) — **MISSING DOCSTRING**
+- `Binomial.mean` (method, line 850) — **MISSING DOCSTRING**
+- `Binomial.var` (method, line 854) — **MISSING DOCSTRING**
+- `Poisson` (class, line 858) — **MISSING DOCSTRING**
+- `Poisson.__init__` (method, line 859) — **MISSING DOCSTRING**
+- `Poisson.sample` (method, line 865) — **MISSING DOCSTRING**
+- `Poisson.pmf` (method, line 876) — **MISSING DOCSTRING**
+- `Poisson.cdf` (method, line 900) — **MISSING DOCSTRING**
+- `Poisson.mean` (method, line 929) — **MISSING DOCSTRING**
+- `Poisson.var` (method, line 933) — **MISSING DOCSTRING**
+- `Empirical` (class, line 939) — docstring present
+- `Empirical.__init__` (method, line 942) — **MISSING DOCSTRING**
+- `Empirical.sample` (method, line 953) — **MISSING DOCSTRING**
+- `Empirical.cdf` (method, line 959) — **MISSING DOCSTRING**
+- `Empirical.mean` (method, line 966) — **MISSING DOCSTRING**
+- `Empirical.var` (method, line 970) — **MISSING DOCSTRING**
+- `GaussianKDE` (class, line 974) — docstring present
+- `GaussianKDE.__init__` (method, line 977) — **MISSING DOCSTRING**
+- `GaussianKDE.sample` (method, line 998) — **MISSING DOCSTRING**
+- `GaussianKDE.pdf` (method, line 1005) — **MISSING DOCSTRING**
+- `GaussianKDE.cdf` (method, line 1016) — **MISSING DOCSTRING**
+- `GaussianKDE.mean` (method, line 1025) — **MISSING DOCSTRING**
+- `GaussianKDE.var` (method, line 1029) — **MISSING DOCSTRING**
+
+### `montecarlo.simulation.random_walks`
+- `_get_rng` (function, line 9) — docstring present
+- `_validate_finite` (function, line 20) — docstring present
+- `time_grid` (function, line 33) — docstring present
+- `discrete_random_walk` (function, line 47) — docstring present
+- `brownian_motion` (function, line 106) — docstring present
+- `geometric_brownian_motion` (function, line 153) — docstring present
+- `euler_maruyama` (function, line 216) — docstring present
+- `diffusion_process` (function, line 284) — docstring present
+- `particle_transport` (function, line 306) — docstring present
+
+### `montecarlo.simulation.variance_reduction`
+- `_validate_samples` (function, line 11) — **MISSING DOCSTRING**
+- `_validate_confidence` (function, line 23) — **MISSING DOCSTRING**
+- `_as_sample_vector` (function, line 36) — **MISSING DOCSTRING**
+- `_summarise` (function, line 64) — **MISSING DOCSTRING**
+- `_python_optimal_beta` (function, line 98) — **MISSING DOCSTRING**
+- `_native_function` (function, line 120) — **MISSING DOCSTRING**
+- `estimate_antithetic_uniform` (function, line 131) — **MISSING DOCSTRING**
+- `estimate_control_variates` (function, line 233) — **MISSING DOCSTRING**
+- `estimate_importance_sampling` (function, line 354) — **MISSING DOCSTRING**
+
+### `montecarlo.optimisation.stochastic`
+- `_validate_samples` (function, line 21) — docstring present
+- `_validate_point` (function, line 32) — docstring present
+- `_validate_positive_finite` (function, line 55) — docstring present
+- `_validate_nonnegative_finite` (function, line 72) — docstring present
+- `_evaluate_stochastic_objective` (function, line 91) — docstring present
+- `_evaluate_samples` (function, line 126) — docstring present
+- `_mean_objective` (function, line 142) — docstring present
+- `_evaluate_seeded_samples` (function, line 152) — docstring present
+- `_numerical_gradient` (function, line 170) — docstring present
+- `_common_random_number_gradient` (function, line 215) — docstring present
+- `_make_result` (function, line 247) — docstring present
+- `_validate_config` (function, line 268) — **MISSING DOCSTRING**
+- `_rng_from_config` (function, line 276) — **MISSING DOCSTRING**
+- `StochasticApproximation` (class, line 281) — docstring present
+- `StochasticApproximation.__init__` (method, line 284) — **MISSING DOCSTRING**
+- `StochasticApproximation.minimise` (method, line 300) — **MISSING DOCSTRING**
+- `SPSA` (class, line 339) — docstring present
+- `SPSA.__init__` (method, line 342) — **MISSING DOCSTRING**
+- `SPSA.minimise` (method, line 364) — **MISSING DOCSTRING**
+- `NoisyStochasticGradientDescent` (class, line 413) — docstring present
+- `NoisyStochasticGradientDescent.__init__` (method, line 416) — **MISSING DOCSTRING**
+- `NoisyStochasticGradientDescent.minimise` (method, line 432) — **MISSING DOCSTRING**
+- `SampleAverageApproximation` (class, line 474) — docstring present
+- `SampleAverageApproximation.__init__` (method, line 477) — **MISSING DOCSTRING**
+- `SampleAverageApproximation.minimise` (method, line 493) — **MISSING DOCSTRING**
+- `ranking_and_selection` (function, line 532) — docstring present
+- `ResponseSurfaceMethodology` (class, line 578) — docstring present
+- `ResponseSurfaceMethodology.__init__` (method, line 581) — **MISSING DOCSTRING**
+- `ResponseSurfaceMethodology._design_matrix` (method, line 588) — **MISSING DOCSTRING**
+- `ResponseSurfaceMethodology.fit` (method, line 599) — **MISSING DOCSTRING**
+- `ResponseSurfaceMethodology.predict` (method, line 631) — **MISSING DOCSTRING**
+- `NoisyEvolutionaryOptimisation` (class, line 657) — docstring present
+- `NoisyEvolutionaryOptimisation.__init__` (method, line 660) — **MISSING DOCSTRING**
+- `NoisyEvolutionaryOptimisation.minimise` (method, line 693) — **MISSING DOCSTRING**
+- `compare_with_common_random_numbers` (function, line 806) — docstring present
+- `VarianceReducedGradient` (class, line 845) — docstring present
+- `VarianceReducedGradient.estimate` (method, line 849) — **MISSING DOCSTRING**
+- `VarianceReducedStochasticGradientDescent` (class, line 873) — docstring present
+- `VarianceReducedStochasticGradientDescent.__init__` (method, line 884) — **MISSING DOCSTRING**
+- `VarianceReducedStochasticGradientDescent.minimise` (method, line 904) — **MISSING DOCSTRING**
+- `RobustOptimisation` (class, line 1008) — docstring present
+- `RobustOptimisation.__init__` (method, line 1011) — **MISSING DOCSTRING**
+- `RobustOptimisation.evaluate_risk` (method, line 1027) — **MISSING DOCSTRING**
+- `RobustOptimisation.minimise` (method, line 1041) — **MISSING DOCSTRING**
+- `OptimisationUnderUncertainty` (class, line 1080) — docstring present
+- `OptimisationUnderUncertainty.__init__` (method, line 1083) — **MISSING DOCSTRING**
+- `OptimisationUnderUncertainty._generate_scenarios` (method, line 1103) — **MISSING DOCSTRING**
+- `OptimisationUnderUncertainty.evaluate_scenarios` (method, line 1113) — **MISSING DOCSTRING**
+- `OptimisationUnderUncertainty.minimise` (method, line 1149) — **MISSING DOCSTRING**
+- `BayesianOptimisationOfSimulation` (class, line 1183) — docstring present
+- `BayesianOptimisationOfSimulation.__init__` (method, line 1186) — **MISSING DOCSTRING**
+- `BayesianOptimisationOfSimulation.minimise` (method, line 1243) — docstring present
+
+### `montecarlo.optimisation.gradient_based`
+- `_validate_point` (function, line 21) — docstring present
+- `_validate_positive_integer` (function, line 44) — **MISSING DOCSTRING**
+- `_validate_real` (function, line 56) — **MISSING DOCSTRING**
+- `_validate_unit_interval` (function, line 88) — docstring present
+- `_evaluate` (function, line 98) — docstring present
+- `_validate_gradient` (function, line 103) — **MISSING DOCSTRING**
+- `numerical_gradient` (function, line 123) — docstring present
+- `numerical_hessian` (function, line 166) — docstring present
+- `_make_result` (function, line 208) — **MISSING DOCSTRING**
+- `_backtracking` (function, line 228) — docstring present
+- `GradientDescent` (class, line 267) — docstring present
+- `GradientDescent.minimise` (method, line 270) — **MISSING DOCSTRING**
+- `StochasticGradientDescent` (class, line 302) — docstring present
+- `StochasticGradientDescent.__init__` (method, line 308) — **MISSING DOCSTRING**
+- `StochasticGradientDescent.minimise` (method, line 326) — **MISSING DOCSTRING**
+- `MiniBatchGradientDescent` (class, line 356) — docstring present
+- `MiniBatchGradientDescent.__init__` (method, line 362) — **MISSING DOCSTRING**
+- `MiniBatchGradientDescent.minimise` (method, line 387) — **MISSING DOCSTRING**
+- `Momentum` (class, line 424) — docstring present
+- `Momentum.__init__` (method, line 427) — **MISSING DOCSTRING**
+- `Momentum.minimise` (method, line 436) — **MISSING DOCSTRING**
+- `NesterovAcceleratedGradient` (class, line 463) — docstring present
+- `NesterovAcceleratedGradient.minimise` (method, line 466) — **MISSING DOCSTRING**
+- `Adagrad` (class, line 502) — docstring present
+- `Adagrad.__init__` (method, line 505) — **MISSING DOCSTRING**
+- `Adagrad.minimise` (method, line 516) — **MISSING DOCSTRING**
+- `RMSProp` (class, line 546) — docstring present
+- `RMSProp.__init__` (method, line 549) — **MISSING DOCSTRING**
+- `RMSProp.minimise` (method, line 563) — **MISSING DOCSTRING**
+- `Adam` (class, line 597) — docstring present
+- `Adam.__init__` (method, line 600) — **MISSING DOCSTRING**
+- `Adam._minimise_adam` (method, line 616) — **MISSING DOCSTRING**
+- `Adam.minimise` (method, line 663) — **MISSING DOCSTRING**
+- `AdamW` (class, line 667) — docstring present
+- `AdamW.__init__` (method, line 670) — **MISSING DOCSTRING**
+- `AdamW.minimise` (method, line 692) — **MISSING DOCSTRING**
+- `BFGS` (class, line 699) — docstring present
+- `BFGS.__init__` (method, line 702) — **MISSING DOCSTRING**
+- `BFGS.minimise` (method, line 715) — **MISSING DOCSTRING**
+- `LBFGS` (class, line 786) — docstring present
+- `LBFGS.__init__` (method, line 789) — **MISSING DOCSTRING**
+- `LBFGS.minimise` (method, line 798) — **MISSING DOCSTRING**
+- `ConjugateGradient` (class, line 902) — docstring present
+- `ConjugateGradient.minimise` (method, line 905) — **MISSING DOCSTRING**
+- `NewtonMethod` (class, line 966) — docstring present
+- `NewtonMethod.__init__` (method, line 973) — **MISSING DOCSTRING**
+- `NewtonMethod.minimise` (method, line 992) — **MISSING DOCSTRING**
+- `CoordinateDescent` (class, line 1060) — docstring present
+- `CoordinateDescent.minimise` (method, line 1063) — **MISSING DOCSTRING**
+
+### `montecarlo.optimisation.constrained`
+- `_validate_initial_point` (function, line 22) — docstring present
+- `_validate_bounds` (function, line 36) — docstring present
+- `_validate_constraints` (function, line 63) — docstring present
+- `_constraint_values` (function, line 80) — docstring present
+- `_numerical_gradient` (function, line 100) — docstring present
+- `_numerical_hessian` (function, line 168) — docstring present
+- `_constraint_jacobian` (function, line 236) — docstring present
+- `_make_result` (function, line 251) — docstring present
+- `_project_bounds` (function, line 273) — docstring present
+- `_apply_projection` (function, line 283) — docstring present
+- `_constraint_violation` (function, line 309) — docstring present
+- `_penalised_objective` (function, line 326) — docstring present
+- `_gradient_descent` (function, line 359) — docstring present
+- `PenaltyMethod` (class, line 445) — docstring present
+- `PenaltyMethod.__init__` (method, line 456) — **MISSING DOCSTRING**
+- `PenaltyMethod.minimise` (method, line 485) — **MISSING DOCSTRING**
+- `BarrierMethod` (class, line 554) — docstring present
+- `BarrierMethod.__init__` (method, line 567) — **MISSING DOCSTRING**
+- `BarrierMethod.minimise` (method, line 604) — **MISSING DOCSTRING**
+- `InteriorPointMethod` (class, line 721) — docstring present
+- `InteriorPointMethod.__init__` (method, line 729) — **MISSING DOCSTRING**
+- `AugmentedLagrangianMethod` (class, line 749) — docstring present
+- `AugmentedLagrangianMethod.__init__` (method, line 758) — **MISSING DOCSTRING**
+- `AugmentedLagrangianMethod.minimise` (method, line 787) — **MISSING DOCSTRING**
+- `ProjectedGradientDescent` (class, line 899) — docstring present
+- `ProjectedGradientDescent.__init__` (method, line 909) — **MISSING DOCSTRING**
+- `ProjectedGradientDescent.minimise` (method, line 925) — **MISSING DOCSTRING**
+- `ActiveSetMethod` (class, line 963) — docstring present
+- `ActiveSetMethod.__init__` (method, line 980) — **MISSING DOCSTRING**
+- `ActiveSetMethod.minimise` (method, line 1009) — **MISSING DOCSTRING**
+- `LagrangeMultiplierMethod` (class, line 1067) — docstring present
+- `LagrangeMultiplierMethod.__init__` (method, line 1080) — **MISSING DOCSTRING**
+- `LagrangeMultiplierMethod.minimise` (method, line 1102) — **MISSING DOCSTRING**
+- `KKTConditions` (class, line 1116) — docstring present
+- `KKTConditions.evaluate` (method, line 1128) — docstring present
+- `SequentialQuadraticProgramming` (class, line 1247) — docstring present
+- `SequentialQuadraticProgramming.__init__` (method, line 1264) — **MISSING DOCSTRING**
+- `SequentialQuadraticProgramming.minimise` (method, line 1288) — **MISSING DOCSTRING**
+- `LinearProgramming` (class, line 1540) — docstring present
+- `LinearProgramming.__init__` (method, line 1558) — **MISSING DOCSTRING**
+- `LinearProgramming._linear_objective` (method, line 1617) — **MISSING DOCSTRING**
+- `LinearProgramming.minimise` (method, line 1620) — **MISSING DOCSTRING**
+- `QuadraticProgramming` (class, line 1670) — docstring present
+- `QuadraticProgramming.__init__` (method, line 1686) — **MISSING DOCSTRING**
+- `QuadraticProgramming._quadratic_objective` (method, line 1756) — **MISSING DOCSTRING**
+- `QuadraticProgramming.minimise` (method, line 1763) — **MISSING DOCSTRING**
+- `ConvexOptimisation` (class, line 1813) — docstring present
+
+### `montecarlo.optimisation.base`
+- `_validate_real_scalar` (function, line 16) — docstring present
+- `_validate_positive_integer` (function, line 32) — docstring present
+- `evaluate_objective` (function, line 40) — docstring present
+- `OptimisationConfig` (class, line 81) — docstring present
+- `OptimisationConfig.__post_init__` (method, line 89) — **MISSING DOCSTRING**
+- `ConvergenceCriteria` (class, line 120) — docstring present
+- `ConvergenceCriteria.__post_init__` (method, line 127) — **MISSING DOCSTRING**
+- `ConvergenceCriteria.has_converged` (method, line 140) — docstring present
+- `ConvergenceCriteria.update` (method, line 151) — docstring present
+- `ConvergenceCriteria.reset` (method, line 164) — docstring present
+- `OptimisationResult` (class, line 170) — docstring present
+- `OptimisationResult.__post_init__` (method, line 182) — **MISSING DOCSTRING**
+- `Optimiser` (class, line 231) — docstring present
+- `Optimiser.__init__` (method, line 234) — **MISSING DOCSTRING**
+- `Optimiser.minimise` (method, line 249) — docstring present
+- `Optimiser.evaluate` (method, line 256) — docstring present
+
+### `montecarlo.optimisation.derivative_free`
+- `_positive_integer` (function, line 34) — **MISSING DOCSTRING**
+- `_finite_scalar` (function, line 44) — **MISSING DOCSTRING**
+- `_validate_initial_point` (function, line 59) — docstring present
+- `_validate_bounds` (function, line 75) — docstring present
+- `_bounds_dimension` (function, line 107) — docstring present
+- `_evaluate_checked` (function, line 124) — docstring present
+- `_make_result` (function, line 142) — docstring present
+- `_validate_bounded_initial` (function, line 161) — **MISSING DOCSTRING**
+- `RandomSearch` (class, line 181) — docstring present
+- `RandomSearch.__init__` (method, line 184) — **MISSING DOCSTRING**
+- `RandomSearch.minimise` (method, line 194) — **MISSING DOCSTRING**
+- `GridSearch` (class, line 228) — docstring present
+- `GridSearch.__init__` (method, line 231) — **MISSING DOCSTRING**
+- `GridSearch.minimise` (method, line 244) — **MISSING DOCSTRING**
+- `NelderMead` (class, line 272) — docstring present
+- `NelderMead.__init__` (method, line 275) — **MISSING DOCSTRING**
+- `NelderMead.minimise` (method, line 299) — **MISSING DOCSTRING**
+- `SimulatedAnnealing` (class, line 382) — docstring present
+- `SimulatedAnnealing.__init__` (method, line 385) — **MISSING DOCSTRING**
+- `SimulatedAnnealing.minimise` (method, line 410) — **MISSING DOCSTRING**
+- `DifferentialEvolution` (class, line 453) — docstring present
+- `DifferentialEvolution.__init__` (method, line 456) — **MISSING DOCSTRING**
+- `DifferentialEvolution.minimise` (method, line 481) — **MISSING DOCSTRING**
+- `ParticleSwarmOptimisation` (class, line 532) — docstring present
+- `ParticleSwarmOptimisation.__init__` (method, line 535) — **MISSING DOCSTRING**
+- `ParticleSwarmOptimisation.minimise` (method, line 560) — **MISSING DOCSTRING**
+- `GeneticAlgorithm` (class, line 620) — docstring present
+- `GeneticAlgorithm.__init__` (method, line 623) — **MISSING DOCSTRING**
+- `GeneticAlgorithm.minimise` (method, line 652) — **MISSING DOCSTRING**
+- `minimize_scalar_along_direction` (function, line 722) — docstring present
+- `PowellMethod` (class, line 776) — docstring present
+- `PowellMethod.minimise` (method, line 779) — **MISSING DOCSTRING**
+- `PatternSearch` (class, line 810) — docstring present
+- `PatternSearch.__init__` (method, line 813) — **MISSING DOCSTRING**
+- `PatternSearch.minimise` (method, line 829) — **MISSING DOCSTRING**
+- `HookeJeeves` (class, line 866) — docstring present
+- `HookeJeeves.__init__` (method, line 869) — **MISSING DOCSTRING**
+- `HookeJeeves.minimise` (method, line 885) — **MISSING DOCSTRING**
+- `BayesianOptimisation` (class, line 931) — docstring present
+- `BayesianOptimisation.__init__` (method, line 934) — **MISSING DOCSTRING**
+- `BayesianOptimisation._matern_kernel` (method, line 953) — docstring present
+- `BayesianOptimisation._predict` (method, line 963) — docstring present
+- `BayesianOptimisation.minimise` (method, line 1008) — **MISSING DOCSTRING**
+- `CMAES` (class, line 1048) — docstring present
+- `CMAES.minimise` (method, line 1055) — **MISSING DOCSTRING**
+
+### `montecarlo.optimisation.diagnostics`
+- `_validate_vector` (function, line 18) — docstring present
+- `_validate_positive_scalar` (function, line 43) — docstring present
+- `_evaluate_objective` (function, line 62) — docstring present
+- `_validate_result` (function, line 91) — docstring present
+- `numerical_gradient` (function, line 111) — docstring present
+- `check_gradient` (function, line 150) — docstring present
+- `convergence_rate` (function, line 211) — docstring present
+- `compare_convergence` (function, line 269) — docstring present
+- `constraint_violation` (function, line 292) — docstring present
+- `compare_iterations` (function, line 359) — docstring present
+- `FunctionEvaluationCounter` (class, line 380) — docstring present
+- `FunctionEvaluationCounter.__init__` (method, line 388) — **MISSING DOCSTRING**
+- `FunctionEvaluationCounter.__call__` (method, line 395) — **MISSING DOCSTRING**
+- `FunctionEvaluationCounter.reset` (method, line 399) — docstring present
+- `analyse_initial_conditions` (function, line 405) — docstring present
+- `analyse_hyperparameters` (function, line 445) — docstring present
+- `check_numerical_stability` (function, line 490) — docstring present
+- `compare_with_scipy` (function, line 532) — docstring present
+
+## Important limitation
+
+mkdocstrings can render signatures and existing docstrings, but it cannot invent accurate parameter semantics, return shapes, exceptions or examples when the implementation does not document them. The missing-docstring entries above need source-level documentation or carefully verified API prose. The generated reference pages deliberately expose these gaps rather than silently guessing.
+
+## Recommended completion standard
+
+For each supported public function or method, document: purpose; exact signature; each parameter's type, default, accepted shape/range and meaning; return type and structure; raised exceptions and validation rules; side effects or RNG behaviour; and a minimal executable example. Use the implementation and tests to verify behaviour before writing claims.
