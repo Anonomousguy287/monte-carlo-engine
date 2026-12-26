@@ -1,7 +1,7 @@
 """Monte Carlo simulation and optimisation package."""
 
 # Package version
-__version__ = "0.1.0"
+__version__ = "1.0.0"
 
 
 # Simulation API
