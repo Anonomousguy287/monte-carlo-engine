@@ -35,9 +35,18 @@ of the Monte Carlo Engine simulation and optimisation modules.
 
 ## Running the notebooks
 
-See the [repository notebook README](https://github.com/Anonomousguy287/monte-carlo-engine/blob/main/notebooks/README.md) for environment setup
-and JupyterLab instructions. The notebooks use Python; Julia is not required.
+See the [repository notebook README](https://github.com/Anonomousguy287/monte-carlo-engine/blob/main/notebooks/README.md) for environment setup and JupyterLab instructions.
 
-The notebooks contain LaTeX mathematics in Markdown cells. JupyterLab renders these
-with MathJax when the cells are run. For reproducible numerical experiments, record
-the seed, sample size and backend used.
+The notebooks use Python; Julia is not required.
+To launch JupyterLab from the repository root:
+
+```bash
+uv sync --extra dev --group dev
+uv run jupyter lab
+```
+
+Open the `notebooks/` directory and select the notebook you want to run.
+
+The notebooks contain LaTeX mathematics in Markdown cells, rendered using MathJax in JupyterLab. Run Markdown cells to display formatted equations.
+
+For reproducible numerical experiments, record the seed, sample size, backend and relevant software versions.
