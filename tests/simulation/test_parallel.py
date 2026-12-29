@@ -5,11 +5,14 @@ import math
 import numpy as np
 import pytest
 
+from montecarlo._backend import CPP_AVAILABLE
 from montecarlo.simulation.parallel import (
     parallel_estimate_mean,
+    parallel_mean,
     batch_simulation,
     spawn_generators,
 )
+
 
 def _normal_sampler(samples, rng):
     """Draw standard-normal samples using the worker's Generator."""
@@ -20,12 +23,8 @@ def _identity(values):
     return values
 
 
-def _constant_three(values):
-    return np.full_like(values, 3.0, dtype=float)
-
-
-def _square(values):
-    return values**2
+def _batch_sum(samples, rng):
+    return float(np.sum(rng.normal(size=samples)))
 
 
 def test_parallel_estimate_returns_estimate_with_expected_sample_count():
@@ -78,8 +77,6 @@ def test_parallel_estimate_with_one_worker():
 
 
 def test_parallel_estimate_caps_workers_when_there_are_few_samples():
-    # Four samples cannot be split among more than two workers because each
-    # worker's estimate_mean call needs at least two observations.
     result = parallel_estimate_mean(
         function=_identity,
         sampler=_normal_sampler,
@@ -91,10 +88,6 @@ def test_parallel_estimate_caps_workers_when_there_are_few_samples():
     assert result.samples == 4
     assert math.isfinite(result.value)
     assert math.isfinite(result.standard_error)
-
-
-def _batch_sum(samples, rng):
-    return float(np.sum(rng.normal(size=samples)))
 
 
 def test_spawn_generators_are_reproducible():
@@ -177,3 +170,66 @@ def test_batch_simulation_rejects_invalid_backend():
             batch_size=5,
             backend="invalid",
         )
+
+
+
+# parallel_mean regression tests
+
+@pytest.mark.parametrize(
+    "backend",
+    [
+        "python",
+        pytest.param(
+            "cpp",
+            marks=pytest.mark.skipif(
+                not CPP_AVAILABLE,
+                reason="C++ backend unavailable",
+            ),
+        ),
+    ],
+)
+def test_parallel_mean_accepts_numpy_array(backend):
+    values = np.array([1.0, 2.0, 3.0, 4.0, 5.0])
+
+    assert parallel_mean(values, backend=backend) == pytest.approx(3.0)
+
+
+@pytest.mark.skipif(not CPP_AVAILABLE, reason="C++ backend unavailable")
+def test_parallel_mean_accepts_python_list_with_cpp_backend():
+    values = [1.0, 2.0, 3.0, 4.0, 5.0]
+
+    assert parallel_mean(values, backend="cpp") == pytest.approx(3.0)
+
+
+@pytest.mark.skipif(not CPP_AVAILABLE, reason="C++ backend unavailable")
+def test_parallel_mean_accepts_non_contiguous_array_with_cpp_backend():
+    values = np.arange(10.0)[::2]
+
+    assert not values.flags.c_contiguous
+    assert parallel_mean(values, backend="cpp") == pytest.approx(4.0)
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        [],
+        np.array([]),
+    ],
+)
+def test_parallel_mean_rejects_empty_input(values):
+    with pytest.raises(ValueError, match="empty"):
+        parallel_mean(values, backend="python")
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        np.array([[1.0, 2.0], [3.0, 4.0]]),
+        [1.0, float("nan")],
+        [1.0, float("inf")],
+        [float("-inf"), 1.0],
+    ],
+)
+def test_parallel_mean_rejects_invalid_input(values):
+    with pytest.raises(ValueError):
+        parallel_mean(values, backend="python")

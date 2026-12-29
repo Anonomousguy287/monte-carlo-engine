@@ -1,10 +1,9 @@
 """Tests for continuous, discrete, and data-driven distributions."""
-
 import math
-
 import numpy as np
 import pytest
 
+import montecarlo._backend as backend
 from montecarlo.simulation.distributions import (
     Beta,
     Binomial,
@@ -168,11 +167,34 @@ def test_exponential_pdf_cdf_and_moments():
     assert dist.mean == 2.0
     assert dist.var == 4.0
 
-
 @pytest.mark.parametrize("scale", [0, -1, float("nan"), float("inf")])
 def test_exponential_rejects_invalid_scale(scale):
     with pytest.raises(ValueError):
         Exponential(scale)
+
+@pytest.mark.skipif(
+    not backend.CPP_AVAILABLE,
+    reason="C++ backend unavailable",
+)
+def test_poisson_pmf_handles_mixed_cpp_and_python_inputs():
+    dist = Poisson(3.0, backend="cpp")
+    values = np.array([0, 1, 2, 3, 4, 100, -1.5])
+
+    expected = np.array([
+        math.exp(-3),
+        3 * math.exp(-3),
+        9 / 2 * math.exp(-3),
+        27 / 6 * math.exp(-3),
+        81 / 24 * math.exp(-3),
+        3**100 * math.exp(-3) / math.factorial(100),
+        0.0,
+    ])
+
+    np.testing.assert_allclose(
+        dist.pmf(values),
+        expected,
+        rtol=1e-10,
+    )
 
 # Gamma and Beta
 
@@ -619,3 +641,55 @@ def test_kde_accepts_constant_data_with_bandwidth():
     )
 
     assert distribution.bandwidth == pytest.approx(0.5)
+
+@pytest.mark.parametrize(
+    "distribution, method, values",
+    [
+        (Uniform(0, 1), "pdf", [0.2]),
+        (Normal(), "pdf", [0.2]),
+        (Exponential(), "pdf", [0.2]),
+        (Gamma(2), "pdf", [0.2]),
+        (Beta(2, 3), "pdf", [0.2]),
+        (Lognormal(), "pdf", [0.2]),
+        (Weibull(2), "pdf", [0.2]),
+        (ChiSquared(3), "pdf", [0.2]),
+        (StudentsT(5), "pdf", [0.2]),
+        (Binomial(10, 0.5), "pmf", [2]),
+        (Poisson(3), "pmf", [2]),
+    ],
+)
+
+def test_distributions_evaluate_without_cpp(
+    monkeypatch, distribution, method, values
+):
+    monkeypatch.setattr(backend, "CPP_AVAILABLE", False)
+    monkeypatch.setattr(backend, "_cpp_core", None)
+
+    result = getattr(distribution, method)(values)
+
+    assert np.all(np.isfinite(result))
+
+
+def test_exponential_cpp_sampling_uses_rate(monkeypatch):
+    import montecarlo.simulation.distributions as distributions
+
+    captured = {}
+
+    def fake_native_sample(name, size, rng, *params):
+        captured["name"] = name
+        captured["params"] = params
+        return np.array([1.0, 2.0])
+
+    monkeypatch.setattr(distributions, "_native_sample", fake_native_sample)
+    monkeypatch.setattr(
+        distributions,
+        "dispatch",
+        lambda name, backend, python_call, cpp_call: cpp_call(),
+    )
+
+    dist = Exponential(scale=2.0, backend="cpp")
+    result = dist.sample(2)
+
+    assert captured["name"] == "exponential_samples"
+    assert captured["params"] == (0.5,)
+    np.testing.assert_array_equal(result, [1.0, 2.0])

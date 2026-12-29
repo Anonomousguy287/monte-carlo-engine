@@ -224,12 +224,14 @@ class _BackendMixin:
         self.backend = validate_backend(backend)
 
     def _evaluate(self, name, x, params, interior, python_call, cast=float):
+        values = np.asarray(x, dtype=float)
+
         return dispatch(
             name,
             backend=self.backend,
-            python_call=python_call,
+            python_call=lambda: python_call(values),
             cpp_call=lambda: _native_map(
-                name, x, params, interior, python_call, cast
+                name, values, params, interior, python_call, cast
             ),
         )
 
@@ -437,7 +439,7 @@ class Exponential(_BackendMixin, ContinuousDistribution):
         Returns:
             numpy.ndarray: Generated samples."""
         return self._draw(
-            "exponential_samples", size, rng, (self.scale,),
+            "exponential_samples", size, rng, (1.0 / self.scale,),
             lambda: _get_rng(rng).exponential(self.scale, size),
         )
 
@@ -1078,12 +1080,18 @@ class Poisson(_BackendMixin, DiscreteDistribution):
         valid = np.isfinite(values) & (values >= 0) & (values == np.floor(values))
 
         def py(v):
+            fallback_valid = (
+                np.isfinite(v)
+                & (v >= 0)
+                & (v == np.floor(v))
+            )
             if self.lam == 0:
-                return np.where(valid & (v == 0), 1.0, 0.0)
-            safe = np.where(valid, v, 0.0)
+                return np.where(fallback_valid & (v == 0), 1.0, 0.0)
+
+            safe = np.where(fallback_valid, v, 0.0)
             lgamma = np.vectorize(math.lgamma, otypes=[float])
             logp = safe * math.log(self.lam) - self.lam - lgamma(safe + 1)
-            return np.where(valid, np.exp(logp), 0.0)
+            return np.where(fallback_valid, np.exp(logp), 0.0)
 
         if self.lam == 0:
             return self._python_only("poisson_pmf", lambda: py(values))

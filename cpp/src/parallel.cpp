@@ -303,19 +303,26 @@ std::vector<double> parallel_normal_samples(
 }
 // Parallel estimators
 double parallel_estimate_mean(
-    const std::vector<double>& values,
+    const double* values,
+    std::size_t size,
     const ParallelOptions& options
 ) {
-    if (values.empty()) {
+    if (size == 0) {
         throw std::invalid_argument(
             "values must not be empty."
         );
     }
 
+    if (values == nullptr) {
+        throw std::invalid_argument(
+            "values must not be null."
+        );
+    }
+
     const long double total = parallel_reduce<long double>(
-        values.size(),
+        size,
         0.0L,
-        [&values](std::size_t index) {
+        [values](std::size_t index) {
             const double value = values[index];
 
             if (!std::isfinite(value)) {
@@ -333,7 +340,7 @@ double parallel_estimate_mean(
     );
 
     const long double mean =
-        total / static_cast<long double>(values.size());
+        total / static_cast<long double>(size);
 
     const double result = static_cast<double>(mean);
 
@@ -346,6 +353,17 @@ double parallel_estimate_mean(
     return result;
 }
 
+double parallel_estimate_mean(
+    const std::vector<double>& values,
+    const ParallelOptions& options
+) {
+    return parallel_estimate_mean(
+        values.data(),
+        values.size(),
+        options
+    );
+}
+
 double parallel_estimate_pi(
     std::size_t sample_count,
     std::uint64_t seed,
@@ -356,6 +374,8 @@ double parallel_estimate_pi(
             "sample_count must be greater than zero."
         );
     }
+
+    constexpr std::size_t serial_threshold = 10000;
 
     const std::size_t workers =
         resolve_thread_count(options.thread_count);
@@ -370,8 +390,7 @@ double parallel_estimate_pi(
 
     std::vector<std::size_t> partial_counts(ranges.size(), 0);
 
-    parallel_for(
-        ranges.size(),
+    const auto process_chunk =
         [&ranges, &partial_counts, seed](std::size_t chunk_index) {
             const WorkRange range = ranges[chunk_index];
 
@@ -401,9 +420,19 @@ double parallel_estimate_pi(
             }
 
             partial_counts[chunk_index] = inside;
-        },
-        options
-    );
+        };
+
+    if (workers == 1 || sample_count <= serial_threshold) {
+        for (std::size_t index = 0; index < ranges.size(); ++index) {
+            process_chunk(index);
+        }
+    } else {
+        parallel_for(
+            ranges.size(),
+            process_chunk,
+            options
+        );
+    }
 
     const std::size_t inside_count = std::accumulate(
         partial_counts.begin(),

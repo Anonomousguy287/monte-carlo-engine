@@ -45,6 +45,8 @@ Not every library operation has a native implementation. Backend selection is on
 | `python` | Forces execution through the Python implementation. |
 | `cpp` | Requires a compatible native implementation and raises an error if unavailable. |
 
+For probability distributions, evaluation methods such as `pdf()`, `pmf()` and `cdf()` remain available when the native extension is unavailable. With `backend="auto"`, these operations fall back to their Python implementations; `backend="python"` always uses those implementations. Sampling also remains available through the Python backend. Evaluation methods accept the usual array-like inputs supported by the public API.
+
 Automatic fallback occurs during backend selection. Exceptions raised after native execution begins are propagated rather than silently triggering Python execution.
 
 This ensures that explicitly requesting the C++ backend does not silently execute a different implementation.

@@ -591,9 +591,7 @@ Raises:
         "parallel_estimate_mean",
         backend=backend,
         python_call=python_call,
-        cpp_call=lambda: cpp_function("parallel_estimate_mean")(
-            array.tolist()
-        ),
+        cpp_call=lambda: cpp_function("parallel_estimate_mean")(array),
     ))
 
     if not np.isfinite(result):

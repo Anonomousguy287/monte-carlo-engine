@@ -2,7 +2,7 @@
 
 A Python-accessible Monte Carlo simulation and numerical optimisation library with an optional C++ computational backend.
 
-Monte Carlo Engine provides tools for random sampling, statistical estimation, stochastic simulation, variance reduction and numerical optimisation. It is built around a Python interface, with selected computational routines implemented in C++ and exposed through [pybind11](https://pybind11.readthedocs.io/).
+Monte Carlo Engine provides tools for random sampling, statistical estimation, stochastic simulation, variance reduction and numerical optimisation. It combines a consistent Python interface with selected computational routines implemented in C++ and exposed through [pybind11](https://pybind11.readthedocs.io/).
 
 The project aims to provide a clear, reproducible and extensible foundation for exploring Monte Carlo methods, with practical examples in engineering and finance.
 
@@ -14,7 +14,7 @@ The project aims to provide a clear, reproducible and extensible foundation for 
 
 - Random sampling from supported continuous and discrete probability distributions.
 - Reproducible simulations through configurable random seeds.
-- Statistical estimation, including sample means, variances, standard errors and confidence intervals.
+- Statistical estimation, including means, variances, standard errors and confidence intervals.
 - Monte Carlo numerical integration.
 - One-dimensional and multidimensional random walks.
 - Brownian motion and geometric Brownian motion simulation.
@@ -38,12 +38,12 @@ The project aims to provide a clear, reproducible and extensible foundation for 
 
 ### Computational backends
 
-- Python interface providing a consistent entry point to the library.
+- A Python interface providing a consistent entry point to the library.
 - Optional C++ implementations for selected computational routines.
 - Automatic backend selection with `backend="auto"`.
 - Explicit backend selection with `backend="python"` or `backend="cpp"`.
 - Python fallback when a compatible native implementation is unavailable in automatic mode.
-- Native integration through pybind11 without requiring applications to interact directly with the C++ extension.
+- Native integration through pybind11, without requiring applications to interact directly with the C++ extension.
 
 The C++ backend is accessed through the existing Python API. Applications and examples do not need to call the native extension directly.
 
@@ -93,7 +93,7 @@ The Python implementation remains available without the compiled extension.
 
 ## Quick Start
 
-The public interface is Python-based. For example:
+The public interface is Python-based:
 
 ```python
 from montecarlo.simulation.sampling import uniform
@@ -147,9 +147,9 @@ samples = uniform(
 )
 ```
 
-The default is `backend="auto"`. If no compatible C++ implementation is available, automatic selection uses the Python implementation. Explicitly requesting an unavailable C++ implementation raises an error rather than silently falling back.
+The default is `backend="auto"`. If no compatible C++ implementation is available, automatic selection uses Python. Explicitly requesting an unavailable C++ implementation raises an error rather than silently falling back.
 
-Not every operation has a native implementation. Some functionality, particularly operations involving arbitrary Python callbacks, remains Python-only.
+Not every operation has a native implementation. Functionality involving arbitrary Python callbacks, for example, remains Python-only.
 
 See [Backend Architecture](src/montecarlo/BACKEND.md) for further details.
 
@@ -182,7 +182,6 @@ Main directories:
 - `examples/`: Runnable examples covering simulation, optimisation, engineering and finance.
 - `benchmarks/`: Performance measurement scripts and results.
 - `docs/`: Project documentation, mathematical notes and design decisions.
-- `docs/notebooks/`: Documentation relating to the project's notebook demonstrations.
 
 ## Testing
 
@@ -203,7 +202,7 @@ cmake --build build/cpp --parallel
 ctest --test-dir build/cpp --output-on-failure
 ```
 
-The test suites check numerical behaviour, input validation, reproducibility and consistency between supported Python and C++ implementations.
+The test suites cover numerical behaviour, input validation, reproducibility, backend selection and supported Python/C++ integration.
 
 See the [Testing Documentation](https://anonomousguy287.github.io/monte-carlo-engine/testing/) for further information.
 
@@ -223,7 +222,7 @@ Results are written to:
 benchmarks/results/backend_benchmarks.csv
 ```
 
-The benchmarks measure the public API, including Python-to-C++ binding and data-conversion overhead. Initial measurements show that the Python/NumPy implementations are faster for the workloads tested so far. The native backend is therefore not presented as a universal performance improvement.
+The benchmarks measure the public API, including Python-to-C++ binding and data-conversion overhead. Initial measurements show that Python/NumPy implementations are faster for some of the workloads tested. The native backend is therefore not presented as a universal performance improvement.
 
 Performance depends on workload size, implementation details, data conversion and hardware. Optimisation decisions should be guided by measured results rather than assumed speed advantages.
 
@@ -250,7 +249,7 @@ See the [Examples README](examples/README.md) for an overview and instructions.
 The documentation covers the library's design, mathematical foundations, usage and implementation details.
 
 - **[Project Documentation](https://anonomousguy287.github.io/monte-carlo-engine/):** Main documentation site, including guides and API references.
-- **[C++ API Reference](https://anonomousguy287.github.io/monte-carlo-engine/cpp-api/):** Detailed C++ symbol documentation generated using Doxygen.
+- **[C++ API Reference](https://anonomousguy287.github.io/monte-carlo-engine/cpp-api/):** Detailed C++ symbol reference generated using Doxygen.
 - **[Architecture](docs/architecture.md):** Project structure, design decisions, backend integration and C++ build process.
 - **[Mathematical Theory](docs/theory.md):** Mathematical foundations behind the implemented methods.
 - **[Usage Guide](docs/usage.md):** Installation, basic usage, backend selection and examples.
@@ -265,6 +264,12 @@ The documentation covers the library's design, mathematical foundations, usage a
 - The application examples are introductory demonstrations rather than production-level financial or engineering models.
 - The project has a smaller scope, user base and development history than established scientific computing libraries.
 
+### Future Performance Improvements
+
+The current parallel execution model creates and shuts down worker threads for each operation. This keeps the implementation straightforward, but the overhead can become significant for workloads involving many small or repeated operations.
+
+A future improvement would be to introduce a reusable thread pool, reducing repeated thread creation and improving performance for repeated workloads. This is a potential optimisation, not a feature of the current implementation.
+
 ## Project Philosophy
 
 The project prioritises correctness, reproducibility, clear interfaces and maintainable implementations.
@@ -277,4 +282,4 @@ See the repository licence for terms of use.
 
 ## Acknowledgements
 
-AI tools were used to assist with drafting and refining parts of the project's documentation and jupyter notebooks. Technical content, implementation decisions and project development remain the responsibility of the author.
+AI tools were used to assist with drafting and refining parts of the project's documentation and Jupyter notebooks. Technical content, implementation decisions and project development remain the responsibility of the author.

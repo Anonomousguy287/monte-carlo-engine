@@ -967,6 +967,12 @@ double parallel_estimate_mean(
     const ParallelOptions& options = {}
 );
 
+double parallel_estimate_mean(
+    const double* values,
+    std::size_t size,
+    const ParallelOptions& options = {}
+);
+
 /**
  * @brief Estimate pi using parallel Monte Carlo sampling.
  *
