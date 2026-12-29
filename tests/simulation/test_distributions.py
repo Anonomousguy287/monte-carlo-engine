@@ -167,12 +167,15 @@ def test_exponential_pdf_cdf_and_moments():
     assert dist.mean == 2.0
     assert dist.var == 4.0
 
-
 @pytest.mark.parametrize("scale", [0, -1, float("nan"), float("inf")])
 def test_exponential_rejects_invalid_scale(scale):
     with pytest.raises(ValueError):
         Exponential(scale)
 
+@pytest.mark.skipif(
+    not backend.CPP_AVAILABLE,
+    reason="C++ backend unavailable",
+)
 def test_poisson_pmf_handles_mixed_cpp_and_python_inputs():
     dist = Poisson(3.0, backend="cpp")
     values = np.array([0, 1, 2, 3, 4, 100, -1.5])

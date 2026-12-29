@@ -1,3 +1,4 @@
+
 #include "montecarlo/parallel.hpp"
 
 #include <gtest/gtest.h>
@@ -7,8 +8,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <exception>
-#include <numeric>
+#include <future>
 #include <limits>
+#include <numeric>
+#include <random>
 #include <stdexcept>
 #include <thread>
 #include <vector>
@@ -37,6 +40,7 @@ TEST(ParallelWorkloadTests, MakesContiguousRanges) {
         EXPECT_FALSE(range.empty());
         covered += range.size();
     }
+
     EXPECT_EQ(covered, 10U);
 }
 
@@ -60,7 +64,10 @@ TEST(ParallelWorkloadTests, ResolvesDefaultThreadCountToAtLeastOne) {
 }
 
 TEST(ParallelSeedTests, SeedDerivationIsDeterministic) {
-    EXPECT_EQ(montecarlo::derive_seed(1234, 7), montecarlo::derive_seed(1234, 7));
+    EXPECT_EQ(
+        montecarlo::derive_seed(1234, 7),
+        montecarlo::derive_seed(1234, 7)
+    );
 }
 
 TEST(ParallelSeedTests, DifferentStreamIdentifiersNormallyProduceDifferentSeeds) {
@@ -70,6 +77,7 @@ TEST(ParallelSeedTests, DifferentStreamIdentifiersNormallyProduceDifferentSeeds)
 
 TEST(ThreadPoolTests, ExecutesSubmittedTasks) {
     ThreadPool pool(3);
+
     auto first = pool.submit([] { return 20; });
     auto second = pool.submit([] { return 22; });
 
@@ -82,6 +90,7 @@ TEST(ThreadPoolTests, ReusesWorkersForManyTasks) {
     std::atomic<std::size_t> completed{0};
 
     std::vector<std::future<void>> futures;
+
     for (std::size_t index = 0; index < 100; ++index) {
         futures.push_back(pool.submit([&completed] {
             completed.fetch_add(1, std::memory_order_relaxed);
@@ -97,6 +106,7 @@ TEST(ThreadPoolTests, ReusesWorkersForManyTasks) {
 
 TEST(ThreadPoolTests, PropagatesTaskExceptionsThroughFuture) {
     ThreadPool pool(2);
+
     auto result = pool.submit([]() -> int {
         throw std::runtime_error("task failed");
     });
@@ -106,8 +116,10 @@ TEST(ThreadPoolTests, PropagatesTaskExceptionsThroughFuture) {
 
 TEST(ThreadPoolTests, CompletesQueuedTasksWhenShuttingDown) {
     std::atomic<int> completed{0};
+
     {
         ThreadPool pool(2);
+
         for (int index = 0; index < 20; ++index) {
             pool.submit([&completed] {
                 completed.fetch_add(1, std::memory_order_relaxed);
@@ -128,12 +140,15 @@ TEST(ThreadPoolTests, RejectsSubmissionAfterShutdown) {
 
 TEST(ParallelForTests, ExecutesEveryIndexExactlyOnce) {
     constexpr std::size_t item_count = 257;
+
     std::vector<std::atomic<int>> visits(item_count);
+
     for (auto& visit : visits) {
         visit.store(0);
     }
 
     ThreadPool pool(4);
+
     montecarlo::parallel_for(
         pool,
         item_count,
@@ -150,7 +165,10 @@ TEST(ParallelForTests, ExecutesEveryIndexExactlyOnce) {
 
 TEST(ParallelForTests, HandlesEmptyWorkload) {
     ThreadPool pool(2);
-    EXPECT_NO_THROW(montecarlo::parallel_for(pool, 0, [](std::size_t) {}));
+
+    EXPECT_NO_THROW(
+        montecarlo::parallel_for(pool, 0, [](std::size_t) {})
+    );
 }
 
 TEST(ParallelForTests, PropagatesExceptionsAfterAllTasksFinish) {
@@ -163,6 +181,7 @@ TEST(ParallelForTests, PropagatesExceptionsAfterAllTasksFinish) {
             100,
             [&completed](std::size_t index) {
                 completed.fetch_add(1, std::memory_order_relaxed);
+
                 if (index == 17) {
                     throw std::runtime_error("parallel iteration failed");
                 }
@@ -172,16 +191,15 @@ TEST(ParallelForTests, PropagatesExceptionsAfterAllTasksFinish) {
         std::runtime_error
     );
 
-    // The operation drains every submitted future before rethrowing.
     EXPECT_EQ(completed.load(), 100U);
 
-    // The pool remains usable after a task exception.
     auto follow_up = pool.submit([] { return 42; });
     EXPECT_EQ(follow_up.get(), 42);
 }
 
 TEST(ParallelForTests, HandlesUnevenWorkloads) {
     std::vector<std::size_t> output(103, 0);
+
     ParallelOptions options;
     options.thread_count = 3;
     options.chunk_size = 7;
@@ -227,6 +245,7 @@ TEST(ParallelRngTests, UniformSamplesStayInUnitInterval) {
     options.thread_count = 4;
 
     const auto values = montecarlo::parallel_uniform_samples(5000, 123, options);
+
     ASSERT_EQ(values.size(), 5000U);
 
     for (double value : values) {
@@ -240,6 +259,7 @@ TEST(ParallelRngTests, NormalSamplerValidatesParameters) {
         montecarlo::parallel_normal_samples(10, 0.0, -1.0, 42),
         std::invalid_argument
     );
+
     EXPECT_THROW(
         montecarlo::parallel_normal_samples(
             10,
@@ -268,18 +288,24 @@ TEST(ParallelRngTests, NormalSamplesHavePlausibleMeanAndVariance) {
     EXPECT_NEAR(mean, 2.0, 0.06);
 
     long double squared_deviations = 0.0L;
+
     for (double value : values) {
-        const long double difference = static_cast<long double>(value) - 2.0L;
+        const long double difference =
+            static_cast<long double>(value) - 2.0L;
+
         squared_deviations += difference * difference;
     }
+
     const double variance = static_cast<double>(
         squared_deviations / static_cast<long double>(values.size())
     );
+
     EXPECT_NEAR(variance, 9.0, 0.25);
 }
 
 TEST(ParallelBatchTests, ExecutesOneCallbackPerBatch) {
     ThreadPool pool(3);
+
     std::atomic<std::size_t> batch_count{0};
     std::atomic<std::size_t> item_count{0};
 
@@ -293,7 +319,9 @@ TEST(ParallelBatchTests, ExecutesOneCallbackPerBatch) {
             std::mt19937_64& generator
         ) {
             EXPECT_LT(begin, end);
+
             (void)generator();
+
             batch_count.fetch_add(1, std::memory_order_relaxed);
             item_count.fetch_add(end - begin, std::memory_order_relaxed);
         },
@@ -318,6 +346,7 @@ TEST(ParallelMapTests, PreservesInputOrder) {
     );
 
     ASSERT_EQ(squares.size(), 50U);
+
     for (std::size_t index = 0; index < squares.size(); ++index) {
         EXPECT_EQ(squares[index], index * index);
     }
@@ -345,7 +374,11 @@ TEST(ParallelReduceTests, SumsValuesAcrossChunks) {
 
 TEST(ParallelEstimatorTests, EstimatesMean) {
     const std::vector<double> values{1.0, 2.0, 3.0, 4.0, 5.0};
-    EXPECT_DOUBLE_EQ(montecarlo::parallel_estimate_mean(values), 3.0);
+
+    EXPECT_DOUBLE_EQ(
+        montecarlo::parallel_estimate_mean(values),
+        3.0
+    );
 }
 
 TEST(ParallelEstimatorTests, RejectsEmptyOrNonFiniteMeanInput) {
@@ -376,15 +409,39 @@ TEST(ParallelEstimatorTests, EstimatesPiWithinMonteCarloTolerance) {
     EXPECT_NEAR(estimate, 3.141592653589793, 0.01);
 }
 
+TEST(ParallelEstimatorTests, PiResultDoesNotDependOnSequentialOrParallelExecution) {
+    ParallelOptions single_thread;
+    single_thread.thread_count = 1;
+    single_thread.chunk_size = 10000;
+
+    ParallelOptions multiple_threads;
+    multiple_threads.thread_count = 4;
+    multiple_threads.chunk_size = 10000;
+
+    const double sequential = montecarlo::parallel_estimate_pi(
+        200000,
+        123456,
+        single_thread
+    );
+
+    const double parallel = montecarlo::parallel_estimate_pi(
+        200000,
+        123456,
+        multiple_threads
+    );
+
+    EXPECT_DOUBLE_EQ(sequential, parallel);
+}
+
 TEST(ParallelEstimatorTests, RejectsZeroPiSamples) {
-    EXPECT_THROW(montecarlo::parallel_estimate_pi(0, 123), std::invalid_argument);
+    EXPECT_THROW(
+        montecarlo::parallel_estimate_pi(0, 123),
+        std::invalid_argument
+    );
 }
 
 TEST(ParallelRngTests, HandlesZeroUniformSamples) {
-    const auto values = montecarlo::parallel_uniform_samples(
-        0,
-        123
-    );
+    const auto values = montecarlo::parallel_uniform_samples(0, 123);
 
     EXPECT_TRUE(values.empty());
 }

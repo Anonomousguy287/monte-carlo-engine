@@ -1,6 +1,7 @@
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 #include <pybind11/functional.h>
+#include <pybind11/numpy.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -500,10 +501,31 @@ PYBIND11_MODULE(_core, module) {
 
     module.def(
         "parallel_estimate_mean",
-        &montecarlo::parallel_estimate_mean,
+        [](
+            py::array_t<double, py::array::c_style | py::array::forcecast> values,
+            const montecarlo::ParallelOptions& options
+        ) {
+            if (values.ndim() != 1) {
+                throw py::value_error(
+                    "values must be a one-dimensional array."
+                );
+            }
+
+            const auto buffer = values.request();
+            const auto* data = static_cast<const double*>(buffer.ptr);
+            const std::size_t size =
+                static_cast<std::size_t>(buffer.shape[0]);
+
+            py::gil_scoped_release release;
+
+            return montecarlo::parallel_estimate_mean(
+                data,
+                size,
+                options
+            );
+        },
         py::arg("values"),
-        py::arg("options") = montecarlo::ParallelOptions{},
-        py::call_guard<py::gil_scoped_release>()
+        py::arg("options") = montecarlo::ParallelOptions{}
     );
 
     module.def(

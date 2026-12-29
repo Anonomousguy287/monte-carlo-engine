@@ -417,7 +417,7 @@ def test_parallel_mean_dispatches_to_cpp(monkeypatch):
     result = parallel_mean([1.0, 2.0, 3.0, 4.0])
 
     assert result == pytest.approx(2.5)
-    assert captured["values"] == [1.0, 2.0, 3.0, 4.0]
+    np.testing.assert_array_equal(captured["values"], [1.0, 2.0, 3.0, 4.0])
 
 
 def test_parallel_pi_dispatches_to_cpp(monkeypatch):

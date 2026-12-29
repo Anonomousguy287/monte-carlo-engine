@@ -1,8 +1,6 @@
 # Test Inventory
 
-This page provides an overview of the individual test files in the repository and the functionality covered by each test suite.
-
-The inventory is organised by subsystem. It describes the general coverage of each file rather than documenting individual test functions.
+This page provides an overview of the test suites in the repository. Tests are organised by subsystem, with each entry describing the main functionality covered rather than listing individual test cases.
 
 ## Python Tests
 
@@ -12,12 +10,12 @@ The inventory is organised by subsystem. It describes the general coverage of ea
 |---|---|
 | `tests/simulation/test_core.py` | Shared simulation infrastructure, including configuration, simulation context and batch iteration. |
 | `tests/simulation/test_sampling.py` | Random sampling methods, including uniform, normal, exponential, inverse transform, rejection, multivariate and Markov chain sampling. |
-| `tests/simulation/test_distributions.py` | Continuous and discrete probability distributions, empirical distributions, kernel density estimation and distribution properties. |
+| `tests/simulation/test_distributions.py` | Continuous and discrete probability distributions, empirical distributions, kernel density estimation, distribution properties and Python/C++ distribution behaviour. |
 | `tests/simulation/test_estimators.py` | Monte Carlo estimation of means, probabilities, variances and integrals, including sequential estimation and confidence intervals. |
 | `tests/simulation/test_variance_reduction.py` | Antithetic variates, control variates and importance sampling estimation. |
 | `tests/simulation/test_convergence.py` | Running statistics, confidence intervals, convergence rates, repeatability, precision checks and convergence diagnostics. |
 | `tests/simulation/test_random_walks.py` | Discrete random walks, Brownian motion, geometric Brownian motion, particle transport and stochastic differential equation solvers. |
-| `tests/simulation/test_parallel.py` | Parallel Monte Carlo estimation, batch simulation, random generator management and parallel execution behaviour. |
+| `tests/simulation/test_parallel.py` | Parallel Monte Carlo operations, including parallel sampling, mean and pi estimation, batch execution, random generator management, backend selection and execution behaviour. |
 
 ### Optimisation
 
@@ -35,11 +33,11 @@ The inventory is organised by subsystem. It describes the general coverage of ea
 | Test file | Coverage |
 |---|---|
 | `tests/test_backend.py` | Backend availability, validation, selection and dispatch behaviour. |
-| `tests/test_backend_integration.py` | Integration between the Python API and native C++ backend adapters, including fallback and error-handling behaviour. |
+| `tests/test_backend_integration.py` | Integration between the Python API and native C++ adapters, including Python fallback, native execution, input handling and error propagation. |
 
 ## C++ Tests
 
-The native C++ test suite uses GoogleTest to check the functionality and numerical behaviour of the C++ implementation.
+The native C++ test suite uses GoogleTest to verify the functionality, input validation and numerical behaviour of the compiled implementation.
 
 | Test file | Coverage |
 |---|---|
@@ -54,7 +52,7 @@ The native C++ test suite uses GoogleTest to check the functionality and numeric
 | `tests/cpp/test_importance_sampling.cpp` | Weighted estimates, weight validation and importance sampling input handling. |
 | `tests/cpp/test_importance_diagnostics.cpp` | Effective sample size, normalised weights, maximum normalised weight and importance weight validation. |
 | `tests/cpp/test_random_walks.cpp` | Discrete and multidimensional random walks, Brownian motion, geometric Brownian motion, particle transport and stochastic differential equation solvers. |
-| `tests/cpp/test_parallel.cpp` | Parallel workloads, thread pools, parallel execution, random generation, batch operations and parallel estimators. |
+| `tests/cpp/test_parallel.cpp` | Thread-pool lifecycle and execution, parallel workloads, random generation, batch operations, reductions and parallel estimators. |
 | `tests/cpp/test_numerical_utils.cpp` | Numerical validation, finite-value checks, compensated summation and compensated mean calculations. |
 
 ## Test Coverage
@@ -64,8 +62,9 @@ Across the Python and C++ suites, testing focuses on:
 - Functional correctness of implemented operations.
 - Input validation and error handling.
 - Numerical accuracy and expected statistical behaviour.
-- Reproducibility and random number generation.
-- Backend selection and Python/C++ integration.
-- Parallel execution and random stream behaviour.
+- Reproducibility and random-number generation.
+- Python/C++ backend selection, dispatch and fallback.
+- Native binding behaviour and supported input formats.
+- Parallel execution, thread-pool behaviour and random stream management.
 
-For instructions on installing dependencies and running the test suites, see the [Testing Guide](index.md).
+For dependency installation and instructions on running the test suites, see the [Testing Guide](index.md).
